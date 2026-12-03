@@ -710,6 +710,11 @@
         return;
       }
       const req = indexedDB.open(DB_NAME, DB_VERSION);
+      const timer = setTimeout(
+        () => reject(new Error("Penyimpanan browser tidak merespons (mungkin ada tab lain yang masih membuka versi lama aplikasi).")),
+        8000
+      );
+      req.onblocked = () => console.warn("IndexedDB terblokir oleh tab lain yang masih terbuka.");
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if (!db.objectStoreNames.contains(STORE_PROJECTS)) {
@@ -720,11 +725,13 @@
         }
       };
       req.onsuccess = () => {
+        clearTimeout(timer);
         const db = req.result;
         db.onversionchange = () => { db.close(); dbPromise = null; };
         resolve(db);
       };
       req.onerror = () => {
+        clearTimeout(timer);
         // Jika versi di browser masih lebih tinggi, buka tanpa parameter versi
         if (req.error && req.error.name === "VersionError") {
           const fallbackReq = indexedDB.open(DB_NAME);
@@ -778,34 +785,239 @@
     });
   }
 
-  async function dbSaveDraft(stateObj) {
-    const db = await openDb();
+  // -------------------------------------------------------------------------
+  // DRAFT: teks & berkas disimpan TERPISAH agar kegagalan menyimpan foto/PDF
+  // (mis. penyimpanan browser penuh) tidak ikut menghilangkan isian teks.
+  //   "current_text" : seluruh isian TANPA berkas (kecil, hampir pasti berhasil)
+  //   "current"      : seluruh isian + berkas (besar, bisa gagal karena kuota)
+  // Keduanya memakai savedAt yang sama bila sama-sama berhasil.
+  // -------------------------------------------------------------------------
+  function isBlobLike(v) {
+    return typeof Blob !== "undefined" && v instanceof Blob;
+  }
+
+  // Salinan JSON-aman tanpa File/Blob (berkas dibuang, bukan diganti null)
+  function stripBlobs(value, depth = 0) {
+    if (depth > 30) return undefined;
+    if (isBlobLike(value)) return undefined;
+    if (Array.isArray(value)) {
+      return value.map((v) => (isBlobLike(v) ? undefined : stripBlobs(v, depth + 1))).filter((v) => v !== undefined);
+    }
+    if (value && typeof value === "object") {
+      const out = {};
+      for (const k of Object.keys(value)) {
+        const v = stripBlobs(value[k], depth + 1);
+        if (v !== undefined) out[k] = v;
+        else if (isBlobLike(value[k])) out[k] = null;
+      }
+      return out;
+    }
+    if (typeof value === "function") return undefined;
+    return value;
+  }
+
+  function textOnlyState(stateObj) {
+    const t = stripBlobs(stateObj) || {};
+    t.customBlobsSingle = {}; // hasil crop = berkas, tidak ikut tersimpan di mode teks
+    return JSON.parse(JSON.stringify(t));
+  }
+
+  // Tanda tangan ringan untuk mendeteksi apakah ada perubahan sejak penyimpanan terakhir
+  function stateSignature(stateObj) {
+    const seen = (v, d) => {
+      if (d > 30) return null;
+      if (isBlobLike(v)) return `B:${v.name || ""}:${v.size}:${v.type}:${v.lastModified || 0}`;
+      if (Array.isArray(v)) return v.map((x) => seen(x, d + 1));
+      if (v && typeof v === "object") {
+        const o = {};
+        for (const k of Object.keys(v)) o[k] = seen(v[k], d + 1);
+        return o;
+      }
+      return typeof v === "function" ? null : v;
+    };
+    try { return JSON.stringify(seen(stateObj, 0)); } catch (e) { return String(Date.now()); }
+  }
+
+  function putRecord(db, record) {
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_DRAFT, "readwrite");
-      const req = tx.objectStore(STORE_DRAFT).put({ key: "current", savedAt: Date.now(), state: stateObj });
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      let tx;
+      try { tx = db.transaction(STORE_DRAFT, "readwrite"); } catch (e) { reject(e); return; }
+      tx.objectStore(STORE_DRAFT).put(record);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error("Penyimpanan dibatalkan oleh browser"));
     });
   }
 
-  async function dbLoadDraft() {
-    const db = await openDb();
+  function getRecord(db, key) {
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_DRAFT, "readonly");
-      const req = tx.objectStore(STORE_DRAFT).get("current");
+      const req = tx.objectStore(STORE_DRAFT).get(key);
       req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => reject(req.error);
     });
   }
 
+  function pesanError(e) {
+    const n = (e && e.name) || "";
+    if (n === "QuotaExceededError") return "ruang penyimpanan browser penuh";
+    if (n === "DataCloneError") return "ada data yang tidak bisa disimpan";
+    return (e && e.message) || String(e || "tidak diketahui");
+  }
+
+  let lastSavedSig = null;
+
+  // Mengembalikan { ok, textOk, filesOk, error, savedAt, skipped }
+  async function dbSaveDraft(stateObj) {
+    const sig = stateSignature(stateObj);
+    if (sig === lastSavedSig) return { ok: true, textOk: true, filesOk: true, skipped: true, savedAt: null };
+
+    const savedAt = Date.now();
+    const result = { ok: false, textOk: false, filesOk: false, error: null, savedAt, skipped: false };
+
+    // 1) Teks dulu (kecil) + salinan cadangan di localStorage
+    let text = null;
+    try {
+      text = textOnlyState(stateObj);
+      try { localStorage.setItem("lhv_draft_text", JSON.stringify({ savedAt, state: text })); } catch (e) { /* abaikan */ }
+      const db = await openDb();
+      await putRecord(db, { key: "current_text", savedAt, state: text });
+      result.textOk = true;
+    } catch (e) {
+      result.error = pesanError(e);
+    }
+
+    // 2) Lalu seluruh isian + berkas
+    try {
+      const db = await openDb();
+      await putRecord(db, { key: "current", savedAt, state: stateObj });
+      result.filesOk = true;
+    } catch (e) {
+      result.error = result.error || pesanError(e);
+      console.warn("Draft lengkap (dengan berkas) gagal disimpan:", e);
+    }
+
+    result.ok = result.textOk && result.filesOk;
+    if (result.ok) lastSavedSig = sig;
+    return result;
+  }
+
+  // Mengembalikan { savedAt, state, filesRestored, source } atau null
+  async function dbLoadDraft() {
+    let full = null, text = null;
+    try {
+      const db = await openDb();
+      full = await getRecord(db, "current");
+      text = await getRecord(db, "current_text");
+    } catch (e) {
+      console.warn("Gagal membaca draft dari IndexedDB:", e);
+    }
+    if (!text) {
+      try {
+        const raw = localStorage.getItem("lhv_draft_text");
+        if (raw) text = JSON.parse(raw);
+      } catch (e) { /* abaikan */ }
+    }
+    if (full && full.state && (!text || full.savedAt >= text.savedAt)) {
+      return { savedAt: full.savedAt, state: full.state, filesRestored: true, source: "lengkap" };
+    }
+    if (text && text.state) {
+      return { savedAt: text.savedAt, state: text.state, filesRestored: false, source: "teks", hadFull: !!full };
+    }
+    return null;
+  }
+
   async function dbClearDraft() {
+    lastSavedSig = null;
+    try { localStorage.removeItem("lhv_draft_text"); } catch (e) { /* abaikan */ }
     const db = await openDb();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_DRAFT, "readwrite");
-      const req = tx.objectStore(STORE_DRAFT).delete("current");
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      tx.objectStore(STORE_DRAFT).delete("current");
+      tx.objectStore(STORE_DRAFT).delete("current_text");
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
     });
+  }
+
+  // Minta browser agar tidak menghapus data situs ini secara otomatis saat ruang menipis
+  async function requestPersistentStorage() {
+    try {
+      if (navigator.storage && navigator.storage.persist) {
+        const already = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+        if (already) return true;
+        return await navigator.storage.persist();
+      }
+    } catch (e) { /* abaikan */ }
+    return false;
+  }
+
+  // -------------------------------------------------------------------------
+  // SIMPAN KE FILE / BUKA DARI FILE (cadangan di luar browser; berkas ikut tersimpan)
+  // -------------------------------------------------------------------------
+  async function exportProjectZip(stateObj) {
+    const zip = new JSZip();
+    const blobs = [];
+    const walk = (v, d) => {
+      if (d > 30) return null;
+      if (isBlobLike(v)) {
+        blobs.push(v);
+        return { __blob: blobs.length - 1, name: v.name || "", type: v.type || "", lastModified: v.lastModified || 0 };
+      }
+      if (Array.isArray(v)) return v.map((x) => walk(x, d + 1));
+      if (v && typeof v === "object") {
+        const o = {};
+        for (const k of Object.keys(v)) {
+          const r = walk(v[k], d + 1);
+          if (r !== undefined) o[k] = r;
+        }
+        return o;
+      }
+      return typeof v === "function" ? undefined : v;
+    };
+    const json = walk(stateObj, 0);
+    zip.file("state.json", JSON.stringify({ app: "lhv-generator", version: 1, savedAt: Date.now(), state: json }));
+    blobs.forEach((b, i) => zip.file(`files/${i}`, b, { createFolders: false }));
+    return await zip.generateAsync({ type: "blob", compression: "STORE" });
+  }
+
+  async function importProjectZip(file) {
+    const zip = await JSZip.loadAsync(file);
+    const entry = zip.file("state.json");
+    if (!entry) throw new Error("Bukan file draft LHV (state.json tidak ditemukan).");
+    const meta = JSON.parse(await entry.async("string"));
+    if (!meta || meta.app !== "lhv-generator" || !meta.state) throw new Error("Bukan file draft LHV yang valid.");
+    const cache = new Map();
+    const loadBlob = async (ref) => {
+      if (cache.has(ref.__blob)) return cache.get(ref.__blob);
+      const f = zip.file(`files/${ref.__blob}`);
+      if (!f) return null;
+      const buf = await f.async("arraybuffer");
+      const obj = ref.name
+        ? new File([buf], ref.name, { type: ref.type, lastModified: ref.lastModified || Date.now() })
+        : new Blob([buf], { type: ref.type });
+      cache.set(ref.__blob, obj);
+      return obj;
+    };
+    const revive = async (v, d) => {
+      if (d > 30) return null;
+      if (v && typeof v === "object" && !Array.isArray(v) && Object.prototype.hasOwnProperty.call(v, "__blob")) {
+        return await loadBlob(v);
+      }
+      if (Array.isArray(v)) {
+        const out = [];
+        for (const x of v) out.push(await revive(x, d + 1));
+        return out;
+      }
+      if (v && typeof v === "object") {
+        const o = {};
+        for (const k of Object.keys(v)) o[k] = await revive(v[k], d + 1);
+        return o;
+      }
+      return v;
+    };
+    return { savedAt: meta.savedAt, state: await revive(meta.state, 0) };
   }
 
   global.LHVLogic = {
@@ -820,5 +1032,8 @@
     dbSaveDraft,
     dbLoadDraft,
     dbClearDraft,
+    requestPersistentStorage,
+    exportProjectZip,
+    importProjectZip,
   };
 })(window);

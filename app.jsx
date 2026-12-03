@@ -1150,19 +1150,57 @@ function App() {
   latestStateRef.current = buildFullState();
 
   const [draftInfo, setDraftInfo] = useState(null);
-  const draftSavingRef = React.useRef(false);
+  const draftSavingRef = React.useRef(0);
 
   const saveDraft = async () => {
     if (window.isResetting) return;
-    if (draftSavingRef.current) return;
-    draftSavingRef.current = true;
+    // Lewati jika masih ada penyimpanan yang berjalan (tetapi lepas otomatis setelah 30 dtk agar tidak macet selamanya)
+    if (draftSavingRef.current && Date.now() - draftSavingRef.current < 30000) return;
+    draftSavingRef.current = Date.now();
     try {
-      await LHVLogic.dbSaveDraft(latestStateRef.current);
-      setDraftInfo({ savedAt: Date.now() });
+      const r = await LHVLogic.dbSaveDraft(latestStateRef.current);
+      if (!r.skipped) {
+        setDraftInfo({ savedAt: r.savedAt, textOk: r.textOk, filesOk: r.filesOk, error: r.error });
+      }
     } catch (e) {
       console.warn('Gagal auto-save draft:', e);
+      setDraftInfo({ savedAt: Date.now(), textOk: false, filesOk: false, error: (e && e.message) || String(e) });
     } finally {
-      draftSavingRef.current = false;
+      draftSavingRef.current = 0;
+    }
+  };
+
+  // Simpan seluruh isian + berkas ke satu file (cadangan di luar browser)
+  const simpanKeFile = async () => {
+    try {
+      const blob = await LHVLogic.exportProjectZip(latestStateRef.current);
+      const nama = (namaPerusahaan || 'LHV').replace(/[\\/:*?"<>|]/g, '-').trim() || 'LHV';
+      const tgl = new Date().toISOString().slice(0, 10);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Draft LHV - ${nama} - ${tgl}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 1500);
+    } catch (e) {
+      alert('Gagal menyimpan ke file: ' + (e && e.message ? e.message : e));
+    }
+  };
+
+  const bukaDariFile = async (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if (!file) return;
+    if (!window.confirm('Membuka file draft akan mengganti isian yang sedang tampil di layar. Lanjutkan?')) return;
+    try {
+      const rec = await LHVLogic.importProjectZip(file);
+      const info = applyStateObject(rec.state);
+      if (!info.hasSavedForms) generateDefaultForms(info.loadedPermenperin || permenperin);
+      setDraftInfo({ savedAt: Date.now(), textOk: true, filesOk: true, error: null, fromFile: true });
+      setTimeout(saveDraft, 500);
+    } catch (e) {
+      alert('Gagal membuka file draft: ' + (e && e.message ? e.message : e));
     }
   };
 
@@ -1186,40 +1224,60 @@ function App() {
     });
   };
 
+  // Terapkan objek state (dari draft browser maupun dari file) ke seluruh isian formulir
+  const applyStateObject = (d) => {
+    let loadedPermenperin = null;
+    let hasSavedForms = false;
+    Object.keys(allSetters).forEach((key) => {
+      if (d[key] === undefined || d[key] === null) return;
+      try {
+        if (key === 'acuanPeraturan' && Array.isArray(d[key])) {
+          // Teks regulasi & daftar pilihan dropdown SELALU diambil dari kode terbaru (app.jsx),
+          // bukan dari draft lama. Dari draft hanya dipulihkan: pilihan dropdown
+          // (jika masih ada di daftar baru) dan butir acuan tambahan yang ditambah manual.
+          const saved = d[key];
+          setAcuanPeraturan((defaults) => {
+            const merged = defaults.map((def) => {
+              if (def.type !== 'dropdown') return def;
+              const sv = saved.find((x) => x && x.id === def.id);
+              const keep = sv && Array.isArray(def.options) && def.options.includes(sv.aturan);
+              return keep ? { ...def, aturan: sv.aturan } : def;
+            });
+            const extras = saved.filter((x) => x && x.type === 'dynamic');
+            return [...merged, ...extras];
+          });
+          return;
+        }
+        allSetters[key](d[key]);
+      } catch (e) {
+        // Satu isian bermasalah tidak boleh menggagalkan pemulihan isian lainnya
+        console.warn('Gagal memulihkan isian "' + key + '":', e);
+      }
+    });
+    if (d.permenperin) loadedPermenperin = d.permenperin;
+    if (Array.isArray(d.formulirVerifikasiList) && d.formulirVerifikasiList.length > 0) hasSavedForms = true;
+    return { loadedPermenperin, hasSavedForms };
+  };
+
   useEffect(() => {
     let loadedPermenperin = permenperin;
     let hasSavedForms = false;
     (async () => {
+      try { LHVLogic.requestPersistentStorage(); } catch (e) { /* abaikan */ }
       try {
         const rec = await LHVLogic.dbLoadDraft();
         if (rec && rec.state) {
-          const d = rec.state;
-          Object.keys(allSetters).forEach((key) => {
-            if (d[key] === undefined || d[key] === null) return;
-            if (key === 'acuanPeraturan' && Array.isArray(d[key])) {
-              // Teks regulasi & daftar pilihan dropdown SELALU diambil dari kode terbaru (app.jsx),
-              // bukan dari draft lama di browser. Dari draft hanya dipulihkan: pilihan dropdown
-              // (jika masih ada di daftar baru) dan butir acuan tambahan yang ditambah manual.
-              const saved = d[key];
-              setAcuanPeraturan((defaults) => {
-                const merged = defaults.map((def) => {
-                  if (def.type !== 'dropdown') return def;
-                  const sv = saved.find((x) => x && x.id === def.id);
-                  const keep = sv && Array.isArray(def.options) && def.options.includes(sv.aturan);
-                  return keep ? { ...def, aturan: sv.aturan } : def;
-                });
-                const extras = saved.filter((x) => x && x.type === 'dynamic');
-                return [...merged, ...extras];
-              });
-              return;
-            }
-            allSetters[key](d[key]);
-          });
-          if (d.permenperin) loadedPermenperin = d.permenperin;
-          if (Array.isArray(d.formulirVerifikasiList) && d.formulirVerifikasiList.length > 0) {
-            hasSavedForms = true;
+          const info = applyStateObject(rec.state);
+          if (info.loadedPermenperin) loadedPermenperin = info.loadedPermenperin;
+          hasSavedForms = info.hasSavedForms;
+          if (rec.filesRestored) {
+            setDraftInfo({ savedAt: rec.savedAt, textOk: true, filesOk: true, error: null });
+          } else {
+            setDraftInfo({
+              savedAt: rec.savedAt, textOk: true, filesOk: false, restoredTextOnly: true,
+              error: 'foto/berkas dari sesi sebelumnya tidak sempat tersimpan'
+            });
           }
-          setDraftInfo({ savedAt: rec.savedAt });
         }
       } catch (e) {
         console.warn('Gagal memuat draft tersimpan:', e);
@@ -1227,12 +1285,17 @@ function App() {
       if (!hasSavedForms) generateDefaultForms(loadedPermenperin);
     })();
 
-    const intervalId = setInterval(saveDraft, 20000);
-    const beforeUnloadHandler = () => { saveDraft(); };
-    window.addEventListener('beforeunload', beforeUnloadHandler);
+    const intervalId = setInterval(saveDraft, 15000);
+    const flush = () => { saveDraft(); };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') saveDraft(); };
+    window.addEventListener('beforeunload', flush);
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       clearInterval(intervalId);
-      window.removeEventListener('beforeunload', beforeUnloadHandler);
+      window.removeEventListener('beforeunload', flush);
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
 
@@ -1520,11 +1583,44 @@ function App() {
         </div>
       )}
 
-      {draftInfo && (
-        <p style={{ textAlign: 'center', fontSize: '12px', color: '#888', margin: '0 0 10px 0' }}>
-          💾 Draft tersimpan otomatis (termasuk foto & hasil crop) — terakhir: {new Date(draftInfo.savedAt).toLocaleTimeString('id-ID')}
-        </p>
-      )}
+      <div style={{ textAlign: 'center', margin: '0 0 10px 0' }}>
+        {draftInfo && (() => {
+          const jam = new Date(draftInfo.savedAt).toLocaleTimeString('id-ID');
+          if (draftInfo.textOk === false) {
+            return (
+              <div style={{ fontSize: '12px', color: '#b71c1c', backgroundColor: '#ffebee', border: '1px solid #ef9a9a', borderRadius: '4px', padding: '8px 12px', marginBottom: '8px' }}>
+                ⚠ Draft TIDAK tersimpan di browser{draftInfo.error ? ` (${draftInfo.error})` : ''}. Klik <strong>Simpan ke File</strong> agar isian tidak hilang saat aplikasi ditutup.
+              </div>
+            );
+          }
+          if (draftInfo.filesOk === false) {
+            return (
+              <div style={{ fontSize: '12px', color: '#8a5300', backgroundColor: '#fff8e1', border: '1px solid #ffe082', borderRadius: '4px', padding: '8px 12px', marginBottom: '8px' }}>
+                {draftInfo.restoredTextOnly
+                  ? `⚠ Isian teks dipulihkan, tetapi ${draftInfo.error}. Unggah ulang foto/berkas yang diperlukan.`
+                  : `⚠ Isian teks tersimpan (${jam}), tetapi foto/berkas TIDAK ikut tersimpan${draftInfo.error ? ` (${draftInfo.error})` : ''}. Klik Simpan ke File untuk mengamankan semuanya.`}
+              </div>
+            );
+          }
+          return (
+            <p style={{ fontSize: '12px', color: '#888', margin: '0 0 8px 0' }}>
+              💾 {draftInfo.fromFile ? 'Draft dibuka dari file' : 'Draft tersimpan otomatis'} (termasuk foto & hasil crop) — terakhir: {jam}
+            </p>
+          );
+        })()}
+        <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <button type="button" onClick={() => { saveDraft(); }} style={{ padding: '6px 12px', fontSize: '12px', backgroundColor: '#fff', color: '#1565c0', border: '1px solid #90caf9', borderRadius: '4px', cursor: 'pointer' }}>
+            💾 Simpan Sekarang
+          </button>
+          <button type="button" onClick={simpanKeFile} style={{ padding: '6px 12px', fontSize: '12px', backgroundColor: '#1976d2', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+            ⬇ Simpan ke File
+          </button>
+          <label style={{ padding: '6px 12px', fontSize: '12px', backgroundColor: '#fff', color: '#1565c0', border: '1px solid #90caf9', borderRadius: '4px', cursor: 'pointer' }}>
+            📂 Buka dari File
+            <input type="file" accept=".zip,application/zip" onChange={bukaDariFile} style={{ display: 'none' }} />
+          </label>
+        </div>
+      </div>
 
       {/* NAVIGASI MENU UTAMA */}
       <div style={{ display: 'flex', borderBottom: '1px solid #ddd', marginBottom: '25px', overflowX: 'auto' }}>

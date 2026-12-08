@@ -23,7 +23,7 @@ lewat `file://` karena browser memblokir `fetch()` ke file template pada mode te
   placeholder sederhana. Ganti dengan logo asli (ukuran apa saja, disarankan PNG transparan).
 - **Template Jasa & Gabungan**: hanya 3 template yang dilampirkan (Produksi Sendiri, Kerjasama, BMP).
   Jika ingin skema "Jasa" dan "Gabungan" juga bisa digenerate, tambahkan file
-  `templates/Template_LHV_Jasa.docx` dan `templates/Template_LHV_Gabungan.docx` dengan tag Jinja
+  `templates/template_lhv_jasa.docx` dan `templates/template_lhv_gabungan.docx` dengan tag Jinja
   yang sama polanya dengan 3 template yang sudah ada. Sebelum ditambahkan, memilih skema tersebut
   akan menampilkan pesan error yang jelas (bukan crash diam-diam).
 

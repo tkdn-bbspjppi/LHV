@@ -56,7 +56,7 @@ require('../docx-engine.js');
 const DocxEngine = global.window.DocxEngine;
 
 (async () => {
-  const templatePath = path.join(__dirname, '..', 'templates', 'Template_LHV_Kerjasama.docx');
+  const templatePath = path.join(__dirname, '..', 'templates', 'template_lhv_kerjasama.docx');
   const templateBuf = fs.readFileSync(templatePath);
   const templateArrayBuffer = templateBuf.buffer.slice(templateBuf.byteOffset, templateBuf.byteOffset + templateBuf.byteLength);
 

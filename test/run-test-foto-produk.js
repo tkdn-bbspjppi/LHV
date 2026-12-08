@@ -108,7 +108,7 @@ function baseState(jenisLhv) {
     check('token dari "Foto Produk Utama" terdaftar di imageJobs', imageJobs.has(singleStr));
 
     // Render sungguhan ke docx Kerjasama & pastikan tidak ada token nyasar
-    const templatePath = path.join(__dirname, '..', 'templates', 'Template_LHV_Kerjasama.docx');
+    const templatePath = path.join(__dirname, '..', 'templates', 'template_lhv_kerjasama.docx');
     const buf = fs.readFileSync(templatePath);
     const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
     const blob = await DocxEngine.generateDocx(ab, context, imageJobs, new Map(), () => {});

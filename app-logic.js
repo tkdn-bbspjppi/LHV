@@ -691,9 +691,40 @@
   // 5. PENYIMPANAN PROYEK LOKAL (INDEXEDDB)
   // =========================================================================
   const DB_NAME = "lhv_generator_db";
-  const DB_VERSION = 5;
+  const DB_VERSION = 6;
   const STORE_PROJECTS = "projects";
   const STORE_DRAFT = "draft";
+
+  // Skema yang diharapkan kode ini. Database lama di browser (dibuat versi aplikasi sebelumnya)
+  // bisa memakai kunci berbeda sehingga SETIAP penyimpanan ditolak ("key path did not yield a value").
+  const SCHEMA = {
+    [STORE_PROJECTS]: { keyPath: "id", autoIncrement: true },
+    [STORE_DRAFT]: { keyPath: "key", autoIncrement: false },
+  };
+
+  function schemaOk(store, spec) {
+    return store.keyPath === spec.keyPath;
+  }
+
+  // Dipanggil di dalam onupgradeneeded: buat store yang belum ada & buat ulang yang skemanya salah
+  function ensureSchema(db, tx) {
+    for (const [name, spec] of Object.entries(SCHEMA)) {
+      if (db.objectStoreNames.contains(name)) {
+        if (schemaOk(tx.objectStore(name), spec)) continue;
+        db.deleteObjectStore(name);
+      }
+      db.createObjectStore(name, { keyPath: spec.keyPath, autoIncrement: spec.autoIncrement });
+    }
+  }
+
+  function dbBermasalah(db) {
+    for (const [name, spec] of Object.entries(SCHEMA)) {
+      if (!db.objectStoreNames.contains(name)) return true;
+      const st = db.transaction(name, "readonly").objectStore(name);
+      if (!schemaOk(st, spec)) return true;
+    }
+    return false;
+  }
 
   let dbPromise = null;
   function openDb() {
@@ -703,46 +734,48 @@
     return dbPromise;
   }
 
-  function openDbRaw() {
+  function openAt(version) {
     return new Promise((resolve, reject) => {
       if (!global.indexedDB) {
         reject(new Error("IndexedDB tidak didukung oleh browser ini."));
         return;
       }
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      const req = version ? indexedDB.open(DB_NAME, version) : indexedDB.open(DB_NAME);
       const timer = setTimeout(
         () => reject(new Error("Penyimpanan browser tidak merespons (mungkin ada tab lain yang masih membuka versi lama aplikasi).")),
         8000
       );
       req.onblocked = () => console.warn("IndexedDB terblokir oleh tab lain yang masih terbuka.");
-      req.onupgradeneeded = (e) => {
-        const db = e.target.result;
-        if (!db.objectStoreNames.contains(STORE_PROJECTS)) {
-          db.createObjectStore(STORE_PROJECTS, { keyPath: "id", autoIncrement: true });
-        }
-        if (!db.objectStoreNames.contains(STORE_DRAFT)) {
-          db.createObjectStore(STORE_DRAFT, { keyPath: "key" });
-        }
-      };
+      req.onupgradeneeded = (e) => ensureSchema(e.target.result, e.target.transaction);
       req.onsuccess = () => {
         clearTimeout(timer);
         const db = req.result;
         db.onversionchange = () => { db.close(); dbPromise = null; };
         resolve(db);
       };
-      req.onerror = () => {
-        clearTimeout(timer);
-        // Jika versi di browser masih lebih tinggi, buka tanpa parameter versi
-        if (req.error && req.error.name === "VersionError") {
-          const fallbackReq = indexedDB.open(DB_NAME);
-          fallbackReq.onsuccess = () => resolve(fallbackReq.result);
-          fallbackReq.onerror = () => reject(fallbackReq.error);
-        } else {
-          reject(req.error);
-        }
-      };
+      req.onerror = () => { clearTimeout(timer); reject(req.error); };
     });
   }
+
+  async function openDbRaw() {
+    let db;
+    try {
+      db = await openAt(DB_VERSION);
+    } catch (e) {
+      // Versi di browser lebih tinggi dari DB_VERSION: buka apa adanya, lalu perbaiki bila perlu
+      if (e && e.name === "VersionError") db = await openAt(0);
+      else throw e;
+    }
+    if (dbBermasalah(db)) {
+      // Skema tidak cocok (database lama): naikkan versi agar store yang salah dibuat ulang
+      const next = db.version + 1;
+      db.close();
+      db = await openAt(next);
+      if (dbBermasalah(db)) throw new Error("Skema penyimpanan browser tidak bisa diperbaiki otomatis.");
+    }
+    return db;
+  }
+
   const MAX_PROJECTS = 10;
 
   async function dbSaveProject(project) {

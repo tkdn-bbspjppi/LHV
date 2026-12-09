@@ -65,6 +65,122 @@ function LhvPreviewModal({ data, onClose, onDownload }) {
   );
 }
 
+function LhvLivePane({ build, onClose, kekurangan, peringatan }) {
+  const hostRef = React.useRef(null);
+  const scrollRef = React.useRef(null);
+  const timerRef = React.useRef(null);
+  const lastSigRef = React.useRef('');
+  const genRef = React.useRef(0);
+  const busyRef = React.useRef(false);
+  const [auto, setAuto] = React.useState(true);
+  const [zoom, setZoom] = React.useState(0.6);
+  const [status, setStatus] = React.useState('Menunggu isian...');
+  const [pages, setPages] = React.useState([]);
+  const [error, setError] = React.useState('');
+  const [showCek, setShowCek] = React.useState(true);
+
+  const signature = () => {
+    try {
+      return JSON.stringify(build.signatureOf(), (k, v) => {
+        if (typeof File !== 'undefined' && v instanceof File) return 'F:' + v.name + ':' + v.size + ':' + v.lastModified;
+        if (typeof Blob !== 'undefined' && v instanceof Blob) return 'B:' + v.size + ':' + v.type;
+        return v;
+      });
+    } catch (e) { return String(Math.random()); }
+  };
+
+  const refresh = async (force) => {
+    if (!hostRef.current) return;
+    const sig = signature();
+    if (!force && sig === lastSigRef.current) return;
+    if (busyRef.current) { timerRef.current = setTimeout(() => refresh(force), 1200); return; }
+    busyRef.current = true;
+    const myGen = ++genRef.current;
+    setStatus('Memperbarui pratinjau...'); setError('');
+    try {
+      const { blob } = await build.make();
+      if (myGen !== genRef.current) return;
+      if (!window.docx || !window.docx.renderAsync) throw new Error('Pustaka pratinjau (docx-preview) gagal dimuat. Periksa koneksi internet lalu muat ulang halaman.');
+      const tmp = document.createElement('div');
+      await window.docx.renderAsync(blob, tmp, null, {
+        className: 'lhv-docx', inWrapper: true, breakPages: true, ignoreWidth: false, ignoreHeight: false,
+        renderHeaders: true, renderFooters: true, renderFootnotes: false, useBase64URL: true,
+      });
+      if (myGen !== genRef.current || !hostRef.current) return;
+      const top = scrollRef.current ? scrollRef.current.scrollTop : 0;
+      hostRef.current.replaceChildren(...Array.from(tmp.childNodes));
+      if (scrollRef.current) scrollRef.current.scrollTop = top;
+      const secs = Array.from(hostRef.current.querySelectorAll('section.lhv-docx'));
+      setPages(secs.map((sec, idx) => {
+        const t = (sec.innerText || '').replace(/\s+/g, ' ').trim();
+        return (idx + 1) + '. ' + (t.slice(0, 42) || '(gambar)');
+      }));
+      lastSigRef.current = sig;
+      setStatus('Diperbarui ' + new Date().toLocaleTimeString('id-ID') + ' • ' + secs.length + ' halaman');
+    } catch (e) {
+      if (myGen === genRef.current) { setError(e && e.message ? e.message : String(e)); setStatus('Gagal memperbarui'); }
+    } finally { busyRef.current = false; }
+  };
+
+  // Setiap render induk (isian berubah) -> jadwalkan pembaruan setelah jeda 1,8 detik
+  React.useEffect(() => {
+    if (!auto) return;
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => refresh(false), 1800);
+    return () => clearTimeout(timerRef.current);
+  });
+  React.useEffect(() => () => { genRef.current++; }, []);
+
+  const jump = (idx) => {
+    const secs = hostRef.current ? hostRef.current.querySelectorAll('section.lhv-docx') : [];
+    const el = secs[idx];
+    if (el && scrollRef.current) scrollRef.current.scrollTo({ top: el.getBoundingClientRect().top - scrollRef.current.getBoundingClientRect().top + scrollRef.current.scrollTop - 8, behavior: 'smooth' });
+  };
+
+  const btn = { padding: '5px 10px', border: '1px solid #ccc', borderRadius: '4px', backgroundColor: '#fff', cursor: 'pointer', fontSize: '12px' };
+  return (
+    <div style={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: window.innerWidth < 1000 ? '100vw' : '50vw', zIndex: 900, display: 'flex', flexDirection: 'column', backgroundColor: '#6b6f76', boxShadow: '-4px 0 14px rgba(0,0,0,0.25)' }}>
+      <div style={{ backgroundColor: '#fff', padding: '8px 12px', borderBottom: '1px solid #ddd' }}>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <strong style={{ fontSize: '14px' }}>🖥️ Pratinjau Langsung</strong>
+          <span style={{ fontSize: '11px', color: error ? '#c62828' : '#666' }}>{status}</span>
+          <span style={{ flex: 1 }} />
+          <label style={{ fontSize: '12px' }}><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Otomatis</label>
+          <button type="button" style={btn} onClick={() => refresh(true)}>⟳ Segarkan</button>
+          <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ fontSize: '12px' }}>
+            <option value={0.4}>40%</option><option value={0.5}>50%</option><option value={0.6}>60%</option><option value={0.75}>75%</option><option value={1}>100%</option>
+          </select>
+          <select value="" onChange={(e) => e.target.value !== '' && jump(Number(e.target.value))} style={{ fontSize: '12px', maxWidth: '170px' }}>
+            <option value="">Lompat ke halaman...</option>
+            {pages.map((t, i) => <option key={i} value={i}>{t}</option>)}
+          </select>
+          <button type="button" style={btn} onClick={onClose}>✕ Tutup</button>
+        </div>
+        {(kekurangan.length > 0 || peringatan.length > 0) && (
+          <div style={{ marginTop: '6px', fontSize: '12px' }}>
+            <span onClick={() => setShowCek(!showCek)} style={{ cursor: 'pointer', color: '#bf360c', fontWeight: 'bold' }}>
+              {showCek ? '▾' : '▸'} ⚠️ Perlu dilengkapi ({kekurangan.length + peringatan.length})
+            </span>
+            {showCek && (
+              <div style={{ marginTop: '4px', color: '#7a5b00', maxHeight: '90px', overflow: 'auto' }}>
+                {kekurangan.length > 0 && <div>Isian kosong: {kekurangan.join(', ')}</div>}
+                {peringatan.map((w, i) => <div key={i}>{w}</div>)}
+              </div>
+            )}
+          </div>
+        )}
+        {error && <div style={{ marginTop: '6px', fontSize: '12px', color: '#b71c1c' }}>{error}</div>}
+      </div>
+      <div ref={scrollRef} style={{ flex: 1, overflow: 'auto', padding: '12px 0' }}>
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          <div ref={hostRef} style={{ zoom: zoom }} />
+        </div>
+      </div>
+      <style>{'.lhv-docx-wrapper{background:transparent!important;padding:0!important} .lhv-docx-wrapper>section.lhv-docx{box-shadow:0 2px 10px rgba(0,0,0,.45);margin-bottom:14px!important}'}</style>
+    </div>
+  );
+}
+
 function PdfCropModal({ file, initialRects, isFormulir, onSave, onClose }) {
   const [pages, setPages] = useState([]); // [{ pageNum, canvas, rect: {x,y,w,h}, included: true }]
   const [activeIdx, setActiveIdx] = useState(0);
@@ -819,6 +935,8 @@ function App() {
   const [status, setStatus] = useState('');
   const [progressPercent, setProgressPercent] = useState(null);
   const [previewData, setPreviewData] = useState(null);
+  const [liveOn, setLiveOn] = useState(false);
+  const coverCacheRef = React.useRef({ key: '', blob: null });
   const [cropModal, setCropModal] = useState(null);
   const [customBlobsSingle, setCustomBlobsSingle] = useState({});
 
@@ -1493,16 +1611,40 @@ function App() {
     return w;
   };
 
+  // Menyusun dokumen Word dari isian saat ini (dipakai tombol Pratinjau & panel langsung)
+  const buildPreviewDoc = async (onProgress) => {
+    const state = buildFullState();
+    if (coverMode === 'auto') {
+      const opts = buildCoverOptions();
+      let key = '';
+      try { key = JSON.stringify(opts, (k, v) => (typeof Blob !== 'undefined' && v instanceof Blob) ? ('B:' + v.size) : v); } catch (e) { key = String(Math.random()); }
+      if (coverCacheRef.current.key === key && coverCacheRef.current.blob) {
+        state.fileCover = coverCacheRef.current.blob;
+      } else {
+        try { state.fileCover = await CoverGenerator.generateCoverImage(opts); }
+        catch (coverErr) { throw new Error('Gagal membuat cover otomatis: ' + coverErr.message); }
+        coverCacheRef.current = { key, blob: state.fileCover };
+      }
+    }
+    return LHVLogic.generateDocxFile(state, onProgress);
+  };
+
+  const daftarKekurangan = () => {
+    const bmp = String(jenisLhv || '').includes('BMP');
+    const cek = [
+      ['Nama perusahaan', namaPerusahaan], ['ID Berkas', idBerkas], ['Tanggal LHV', tanggalLhv],
+      ['Nama verifikator', namaVerifikator], ['Tanggal verifikasi dokumen', tglVerifikasiDok],
+      ['Alamat pabrik', alamatPabrik], [bmp ? 'Nilai BMP' : 'Nilai TKDN', bmp ? nilaiBmp : nilaiTkdn],
+    ];
+    if (!bmp) cek.push(['Jenis barang', jenisBarang]);
+    return cek.filter(([, v]) => !String(v == null ? '' : v).trim()).map(([k]) => k);
+  };
+
   const handlePreview = async () => {
     setStatus('Menyusun pratinjau LHV, mohon tunggu...');
     setProgressPercent(0);
     try {
-      const state = buildFullState();
-      if (coverMode === 'auto') {
-        try { state.fileCover = await CoverGenerator.generateCoverImage(buildCoverOptions()); }
-        catch (coverErr) { throw new Error('Gagal membuat cover otomatis: ' + coverErr.message); }
-      }
-      const { blob, filename } = await LHVLogic.generateDocxFile(state, (msg, percent) => {
+      const { blob, filename } = await buildPreviewDoc((msg, percent) => {
         setStatus(msg);
         if (percent != null) setProgressPercent(percent);
       });
@@ -1617,7 +1759,7 @@ function App() {
   );
 
   return (
-    <div style={{ fontFamily: 'Arial', padding: '30px', maxWidth: '900px', margin: 'auto' }}>
+    <div style={liveOn && window.innerWidth >= 1000 ? { fontFamily: 'Arial', padding: '30px', marginRight: '50vw', maxWidth: 'none' } : { fontFamily: 'Arial', padding: '30px', maxWidth: '900px', margin: 'auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '25px', marginBottom: '15px' }}>
         <img src={logoKemenperin} alt="Logo Kemenperin" style={{ height: '70px', objectFit: 'contain' }} />
         <div style={{ textAlign: 'center' }}>
@@ -2647,6 +2789,13 @@ function App() {
             >
               👁️ Pratinjau LHV
             </button>
+            <button
+              type="button"
+              onClick={() => setLiveOn(!liveOn)}
+              style={{ padding: '10px 15px', backgroundColor: liveOn ? '#c8e6c9' : '#e0f2f1', color: '#00695c', border: '1px solid #80cbc4', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', marginLeft: '10px' }}
+            >
+              🖥️ Pratinjau Langsung {liveOn ? '(aktif)' : ''}
+            </button>
           </div>
 
           {activeTab < 5 ? (
@@ -2667,6 +2816,15 @@ function App() {
           )}
         </div>
       </form>
+
+      {liveOn && (
+        <LhvLivePane
+          build={{ make: () => buildPreviewDoc(() => {}), signatureOf: () => buildFullState() }}
+          kekurangan={daftarKekurangan()}
+          peringatan={peringatanLampiran()}
+          onClose={() => setLiveOn(false)}
+        />
+      )}
 
       {previewData && (
         <LhvPreviewModal

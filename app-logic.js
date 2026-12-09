@@ -397,9 +397,22 @@
   // =========================================================================
   // 3. KATEGORI DOKUMEN DINAMIS
   // =========================================================================
+  // Lebar gambar struktur organisasi di Word (mm). Halaman A4 dengan margin standar lebarnya ~160 mm.
+  const STRUKTUR_WIDTH_MM = 160;
+
+  // Lampiran R&D wajib bila memakai Permenperin 31/2022 atau 22/2020 DAN nilai brainware terisi
+  function rndWajib(permenperin, nilaiBrainware) {
+    const p = String(permenperin || "").replace(/\s+/g, " ");
+    const atur = /\b31\s*Tahun\s*2022\b/i.test(p) || /\b22\s*Tahun\s*2020\b/i.test(p);
+    const nilai = String(nilaiBrainware == null ? "" : nilaiBrainware).trim();
+    const terisi = nilai !== "" && Number(nilai.replace(",", ".")) !== 0;
+    return atur && terisi;
+  }
+
   const CATEGORY_CONFIG = [
     ["formulirVerifikasi", "list_formulir", 165, "formulir", false],
     ["fileBuktiPabrik", "list_bukti_pabrik", 70, "std", true],
+    ["fileFotoLingkungan", "list_foto_lingkungan", 70, "std", true],
     ["fileBom", "list_bom", 70, "std", true],
     ["fileSertifikatTkdn", "list_sertifikat_tkdn", 70, "std", true],
     ["fileBuktiBeli", "list_bukti_beli", 70, "std", true],
@@ -436,7 +449,7 @@
     ["fileAlurProsesLampiran", "list_alur_proses_lampiran", 70, "std", true],
     ["fileDaftarGaji", "list_daftar_gaji", 70, "std", true],
     ["fileSampelKtp", "list_sampel_ktp", 70, "std", true],
-    ["fileStrukturPabrik", "list_struktur_pabrik", 70, "std", true],
+    ["fileStrukturPabrik", "list_struktur_pabrik", STRUKTUR_WIDTH_MM, "std", true],
     ["fileFotoMesin", "list_foto_mesin", 70, "std", true],
     ["fileDaftarPenyusutan", "list_daftar_penyusutan", 70, "std", true],
     ["fileBuktiListrik", "list_bukti_listrik", 70, "std", true],
@@ -456,6 +469,25 @@
   // 4. GENERATOR UTAMA
   // =========================================================================
   async function generateAndDownload(state, onProgress) {
+    const { blob, filename } = await generateDocxFile(state, onProgress);
+    downloadBlob(blob, filename);
+    return filename;
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 1500);
+  }
+
+  async function generateDocxFile(state, onProgress) {
     tokenCounter = 0;
     const imageJobs = new Map();
 
@@ -491,13 +523,13 @@
     const logoToken = await processSingleImage(state.fileLogo, null, 20, imageJobs, "logo", tick);
     const ttdToken = await processSingleImage(state.fileTtdVerifikator, null, 20, imageJobs, "ttd", tick);
     const strukturToken = await processSingleImage(
-      state.fileStruktur, state.customBlobsStruktur, (state.widthOverrides && state.widthOverrides.struktur) || 70, imageJobs, "struktur", tick
+      state.fileStruktur, state.customBlobsStruktur, (state.widthOverrides && state.widthOverrides.struktur) || STRUKTUR_WIDTH_MM, imageJobs, "struktur", tick
     );
     const alurToken = await processSingleImage(
       state.fileAlurProduksi, state.customBlobsAlurProduksi, (state.widthOverrides && state.widthOverrides.alurProduksi) || 70, imageJobs, "alur", tick
     );
     const strukturIndustriToken = await processSingleImage(
-      state.fileStrukturIndustri, state.customBlobsStrukturIndustri, (state.widthOverrides && state.widthOverrides.strukturIndustri) || 70, imageJobs, "struktur_ind", tick
+      state.fileStrukturIndustri, state.customBlobsStrukturIndustri, (state.widthOverrides && state.widthOverrides.strukturIndustri) || STRUKTUR_WIDTH_MM, imageJobs, "struktur_ind", tick
     );
     const coverToken = await processSingleImage(state.fileCover, null, 210, imageJobs, "cover", tick, 297);
     const fotoBarangToken = await processSingleImage(state.fileFotoBarang, null, 70, imageJobs, "foto_barang", tick);
@@ -559,6 +591,15 @@
       return out;
     };
     const BATCHED_ALIASES = {
+      dokumen_pengembangan: "list_dokumen_pengembangan", dokumen_rnd: "list_dokumen_pengembangan",
+      foto_lingkungan: "list_foto_lingkungan",
+      // Nama variabel template BMP -> daftar yang diisi dari menu 3 (aspek BMP)
+      penyerapan_tenaga_kerja: "list_tenaga_kerja_bmp", investasi_baru: "list_investasi_bmp",
+      kemitraan_rantai: "list_kemitraan_bmp", pionir_substitusi: "list_substitusi_bmp",
+      mesin_peralatan: "list_mesin_dn_bmp", lokasi_produksi: "list_lokasi_bmp", industri_4: "list_i40_bmp",
+      pengembangan_SDM: "list_sdm_bmp", sertifikat_akreditasi: "list_sertifikat_bmp",
+      industri_hijau: "list_hijau_bmp", nilai_ekspor: "list_ekspor_bmp", produk_dalam_negeri: "list_merek_dn_bmp",
+      penerapan_esg: "list_esg_bmp", penghargaan_awards: "list_awards_bmp", pelaporan_siinas: "list_siinas_bmp",
       akta_perusahaan: "list_akta_pendirian", akta_sewa: "list_akta_sewa", bpom: "list_bpom",
       bukti_beli: "list_bukti_beli", bukti_listrik: "list_bukti_listrik", bukti_pabrik: "list_bukti_pabrik",
       daftar_gaji: "list_daftar_gaji", daftar_penyusutan: "list_daftar_penyusutan",
@@ -611,6 +652,8 @@
       nilai_tkdn: state.nilaiTkdn || "",
       terbilang_tkdn: state.terbilangTkdn || "",
       nilai_brainware: state.nilaiBrainware || "",
+      tampilkan_rnd: rndWajib(state.permenperin, state.nilaiBrainware) || (flatContext.list_dokumen_pengembangan || []).length > 0,
+      rnd_wajib: rndWajib(state.permenperin, state.nilaiBrainware),
       terbilang_brainware: state.terbilangBrainware || "",
       nilai_bmp: state.nilaiBmp || "",
       terbilang_bmp: state.terbilangBmp || "",
@@ -670,21 +713,9 @@
     step("Menyusun dokumen Word (.docx)...");
     const docxBlob = await DocxEngine.generateDocx(templateBuffer, context, imageJobs);
 
-    step("Menyiapkan unduhan...");
+    step("Menyiapkan berkas...");
     const filename = buildFileName(state);
-
-    const url = URL.createObjectURL(docxBlob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    }, 1500);
-
-    return filename;
+    return { blob: docxBlob, filename };
   }
 
   // =========================================================================
@@ -1055,6 +1086,9 @@
 
   global.LHVLogic = {
     generateAndDownload,
+    generateDocxFile,
+    downloadBlob,
+    rndWajib,
     buildNoLhv,
     buildFileName,
     formatTanggalIndo,

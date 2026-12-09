@@ -7,6 +7,64 @@ const logoBBS = 'assets/logo-bbspjppi.png';
 // ==========================================
 // MODAL PRATINJAU & CROP MANUAL PDF
 // ==========================================
+function LhvPreviewModal({ data, onClose, onDownload }) {
+  const hostRef = React.useRef(null);
+  const [info, setInfo] = React.useState('');
+  const [renderErr, setRenderErr] = React.useState('');
+  const [zoom, setZoom] = React.useState(0.8);
+
+  React.useEffect(() => {
+    if (!data || !data.blob || !hostRef.current) return;
+    let batal = false;
+    setInfo('Menggambar halaman...'); setRenderErr('');
+    const host = hostRef.current;
+    host.innerHTML = '';
+    if (!window.docx || !window.docx.renderAsync) {
+      setRenderErr('Pustaka pratinjau (docx-preview) gagal dimuat. Periksa koneksi internet lalu muat ulang halaman.');
+      return;
+    }
+    window.docx.renderAsync(data.blob, host, null, {
+      className: 'lhv-docx', inWrapper: true, breakPages: true, ignoreWidth: false, ignoreHeight: false,
+      renderHeaders: true, renderFooters: true, renderFootnotes: false, useBase64URL: true,
+    }).then(() => {
+      if (batal) return;
+      const n = host.querySelectorAll('section.lhv-docx').length;
+      setInfo(n + ' halaman');
+    }).catch((e) => { if (!batal) setRenderErr('Gagal menampilkan pratinjau: ' + (e && e.message ? e.message : e)); });
+    return () => { batal = true; };
+  }, [data]);
+
+  if (!data) return null;
+  return (
+    <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 9999, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', gap: '10px', alignItems: 'center', padding: '10px 16px', backgroundColor: '#fff', borderBottom: '1px solid #ddd', flexWrap: 'wrap' }}>
+        <strong style={{ fontSize: '15px' }}>👁️ Pratinjau LHV</strong>
+        <span style={{ fontSize: '12px', color: '#666' }}>{data.filename} {info ? '• ' + info : ''}</span>
+        <span style={{ flex: 1 }} />
+        <label style={{ fontSize: '12px' }}>Zoom:
+          <select value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ marginLeft: '6px' }}>
+            <option value={0.5}>50%</option><option value={0.65}>65%</option><option value={0.8}>80%</option><option value={1}>100%</option><option value={1.25}>125%</option>
+          </select>
+        </label>
+        <button type="button" onClick={onDownload} style={{ padding: '8px 14px', backgroundColor: '#2e7d32', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>⬇ Unduh Word</button>
+        <button type="button" onClick={onClose} style={{ padding: '8px 14px', backgroundColor: '#eee', border: '1px solid #ccc', borderRadius: '4px', cursor: 'pointer' }}>Tutup</button>
+      </div>
+      <div style={{ flex: 1, overflow: 'auto', backgroundColor: '#6b6f76', padding: '16px 0' }}>
+        {data.warnings && data.warnings.length > 0 && (
+          <div style={{ maxWidth: '820px', margin: '0 auto 12px', padding: '10px 14px', backgroundColor: '#fff8e1', border: '1px solid #ffe082', borderRadius: '6px', fontSize: '13px', color: '#7a5b00' }}>
+            {data.warnings.map((w, i) => <div key={i}>⚠️ {w}</div>)}
+          </div>
+        )}
+        {renderErr && <div style={{ maxWidth: '820px', margin: '0 auto', padding: '14px', backgroundColor: '#ffebee', borderRadius: '6px', color: '#b71c1c' }}>{renderErr}</div>}
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          <div ref={hostRef} style={{ zoom: zoom }} />
+        </div>
+      </div>
+      <style>{'.lhv-docx-wrapper{background:transparent!important;padding:0!important} .lhv-docx-wrapper>section.lhv-docx{box-shadow:0 2px 10px rgba(0,0,0,.45);margin-bottom:14px!important}'}</style>
+    </div>
+  );
+}
+
 function PdfCropModal({ file, initialRects, isFormulir, onSave, onClose }) {
   const [pages, setPages] = useState([]); // [{ pageNum, canvas, rect: {x,y,w,h}, included: true }]
   const [activeIdx, setActiveIdx] = useState(0);
@@ -760,6 +818,7 @@ function App() {
   const [activeTab, setActiveTab] = useState(1);
   const [status, setStatus] = useState('');
   const [progressPercent, setProgressPercent] = useState(null);
+  const [previewData, setPreviewData] = useState(null);
   const [cropModal, setCropModal] = useState(null);
   const [customBlobsSingle, setCustomBlobsSingle] = useState({});
 
@@ -906,6 +965,7 @@ function App() {
   const [fileStrukturIndustri, setFileStrukturIndustri] = useState(null);
 
   const [fileBuktiPabrik, setFileBuktiPabrik] = useState([{ id: 1, file: null, keterangan: '' }]);
+  const [fileFotoLingkungan, setFileFotoLingkungan] = useState([{ id: 121, file: null, keterangan: 'Foto Lingkungan Pabrik' }]);
   const [fileBom, setFileBom] = useState([{ id: 2, file: null, keterangan: '' }]);
   const [fileSertifikatTkdn, setFileSertifikatTkdn] = useState([{ id: 3, file: null, keterangan: '' }]);
   const [fileBuktiBeli, setFileBuktiBeli] = useState([{ id: 4, file: null, keterangan: '' }]);
@@ -1045,6 +1105,7 @@ function App() {
     fileAlurProduksi: setFileAlurProduksi,
     fileStrukturIndustri: setFileStrukturIndustri,
     fileBuktiPabrik: setFileBuktiPabrik,
+    fileFotoLingkungan: setFileFotoLingkungan,
     fileBom: setFileBom,
     fileSertifikatTkdn: setFileSertifikatTkdn,
     fileBuktiBeli: setFileBuktiBeli,
@@ -1132,7 +1193,7 @@ function App() {
           cropRects: customBlobsSingle.formulirGabungan?.rectMeta || null
         }]
       : formulirVerifikasi,
-    fileBuktiPabrik, fileBom, fileSertifikatTkdn, fileBuktiBeli, fileKtp,
+    fileBuktiPabrik, fileFotoLingkungan, fileBom, fileSertifikatTkdn, fileBuktiBeli, fileKtp,
     fileBuktiKerjasama,
     fileTenagaKerjaBmp, fileInvestasiBmp, fileKemitraanBmp, fileSubstitusiBmp,
     fileMesinDnBmp, fileLokasiBmp, fileI40Bmp, fileSdmBmp, fileSertifikatBmp,
@@ -1424,8 +1485,41 @@ function App() {
     }
   };
 
+  const peringatanLampiran = () => {
+    const w = [];
+    if (LHVLogic.rndWajib(permenperin, nilaiBrainware) && !(fileDokumenPengembangan || []).some((it) => it && (it.file || (it.customBlobs && it.customBlobs.length)))) {
+      w.push('Nilai brainware terisi dengan ' + permenperin + ', sehingga LHV wajib memuat lampiran dokumen R&D. Dokumen belum diunggah di menu 5 (0. Dokumen Pengembangan / R&D).');
+    }
+    return w;
+  };
+
+  const handlePreview = async () => {
+    setStatus('Menyusun pratinjau LHV, mohon tunggu...');
+    setProgressPercent(0);
+    try {
+      const state = buildFullState();
+      if (coverMode === 'auto') {
+        try { state.fileCover = await CoverGenerator.generateCoverImage(buildCoverOptions()); }
+        catch (coverErr) { throw new Error('Gagal membuat cover otomatis: ' + coverErr.message); }
+      }
+      const { blob, filename } = await LHVLogic.generateDocxFile(state, (msg, percent) => {
+        setStatus(msg);
+        if (percent != null) setProgressPercent(percent);
+      });
+      setPreviewData({ blob, filename, warnings: peringatanLampiran() });
+      setStatus('Pratinjau siap. Periksa letak dokumen, lalu unduh bila sudah rapi.');
+      setProgressPercent(null);
+    } catch (err) {
+      console.error(err);
+      setStatus('Error: ' + (err && err.message ? err.message : String(err)));
+      setProgressPercent(null);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const peringatan = peringatanLampiran();
+    if (peringatan.length && !window.confirm(peringatan.join('\n\n') + '\n\nTetap generate tanpa lampiran tersebut?')) return;
     setStatus('Memproses data & gambar, mohon tunggu...');
     setProgressPercent(0);
     try {
@@ -2130,7 +2224,7 @@ function App() {
                   </div>
                   <ImagePreview
                     file={fileStruktur}
-                    targetWidth="7 cm"
+                    targetWidth="16 cm"
                     customBlobs={customBlobsSingle.struktur?.blobs}
                     cropRects={customBlobsSingle.struktur?.rectMeta}
                     onOpenCrop={() => setCropModal({
@@ -2186,7 +2280,7 @@ function App() {
                       </div>
                       <ImagePreview
                         file={fileStruktur}
-                        targetWidth="7 cm"
+                        targetWidth="16 cm"
                         customBlobs={customBlobsSingle.struktur?.blobs}
                     cropRects={customBlobsSingle.struktur?.rectMeta}
                         onOpenCrop={() => setCropModal({
@@ -2237,7 +2331,7 @@ function App() {
                       </div>
                       <ImagePreview
                         file={fileStrukturIndustri}
-                        targetWidth="7 cm"
+                        targetWidth="16 cm"
                         customBlobs={customBlobsSingle.strukturIndustri?.blobs}
                     cropRects={customBlobsSingle.strukturIndustri?.rectMeta}
                         onOpenCrop={() => setCropModal({
@@ -2280,7 +2374,7 @@ function App() {
                 {renderDynamicBlock("Data Rincian Kebutuhan/Gambar Teknik/BoM", fileBom, setFileBom)}
                 {renderDynamicBlock("Sertifikat TKDN Komponen Utama", fileSertifikatTkdn, setFileSertifikatTkdn)}
                 {renderDynamicBlock("Kartu Identitas Kewarganegaraan (KTP)", fileKtp, setFileKtp)}
-                {renderDynamicBlock("Dokumen Pendukung Lainnya", fileBuktiPabrik, setFileBuktiPabrik)}
+                {renderDynamicBlock("Bukti Kepemilikan Pabrik / Fasilitas Produksi", fileBuktiPabrik, setFileBuktiPabrik)}
               </>
             ) : (
               <>
@@ -2339,7 +2433,7 @@ function App() {
                       </div>
                       <ImagePreview
                         file={fileStruktur}
-                        targetWidth="7 cm"
+                        targetWidth="16 cm"
                         customBlobs={customBlobsSingle.struktur?.blobs}
                     cropRects={customBlobsSingle.struktur?.rectMeta}
                         onOpenCrop={() => setCropModal({
@@ -2395,7 +2489,16 @@ function App() {
           <div>
             <h3 style={{ borderBottom: '2px solid #ddd', paddingBottom: '10px' }}>Berkas Lampiran LHV Dokumen</h3>
 
-            <h4 style={{ backgroundColor: '#f3e5f5', padding: '10px', borderRadius: '4px', color: '#6a1b9a' }}>0. Dokumen Pengembangan</h4>
+            <h4 style={{ backgroundColor: '#f3e5f5', padding: '10px', borderRadius: '4px', color: '#6a1b9a' }}>0. Dokumen Pengembangan / R&amp;D</h4>
+            {LHVLogic.rndWajib(permenperin, nilaiBrainware) ? (
+              <div style={{ padding: '10px 14px', marginBottom: '10px', borderRadius: '6px', fontSize: '13px', backgroundColor: '#fff3e0', border: '1px solid #ffcc80', color: '#bf360c' }}>
+                <strong>Wajib dilampirkan.</strong> Acuan <em>{permenperin}</em> dengan nilai brainware {nilaiBrainware}% mengharuskan lampiran dokumen R&amp;D di LHV. Unggah dokumennya di bawah ini; bagian ini otomatis muncul di Word.
+              </div>
+            ) : (
+              <div style={{ padding: '8px 12px', marginBottom: '10px', borderRadius: '6px', fontSize: '12px', backgroundColor: '#f5f5f5', color: '#666' }}>
+                Lampiran R&amp;D menjadi wajib bila memakai Permenperin No. 31 Tahun 2022 atau No. 22 Tahun 2020 dan nilai brainware terisi. Jika Anda tetap mengunggah dokumen di sini, lampirannya akan dicetak.
+              </div>
+            )}
             {renderDynamicBlock("Dokumen Pengembangan", fileDokumenPengembangan, setFileDokumenPengembangan)}
 
             <h4 style={{ backgroundColor: '#e3f2fd', padding: '10px', borderRadius: '4px', color: '#0d47a1' }}>1. Legalitas Perusahaan</h4>
@@ -2498,7 +2601,7 @@ function App() {
             )}
 
             <h4 style={{ backgroundColor: '#e3f2fd', padding: '10px', borderRadius: '4px', color: '#0d47a1', marginTop: '30px' }}>3. Fasilitas Produksi (Pabrik)</h4>
-            {renderDynamicBlock("a. Foto Lingkungan Pabrik / Fasilitas Produksi", fileBuktiPabrik, setFileBuktiPabrik)}
+            {renderDynamicBlock("a. Foto Lingkungan Pabrik / Fasilitas Produksi", fileFotoLingkungan, setFileFotoLingkungan)}
             {renderDynamicBlock("b. Foto Alat Kerja / Mesin Peralatan Produksi", fileFotoMesin, setFileFotoMesin)}
 
             {jenisLhv !== 'BMP' && (
@@ -2537,6 +2640,13 @@ function App() {
             >
               🗑️ Mulai Laporan Baru (Hapus Draft)
             </button>
+            <button
+              type="button"
+              onClick={handlePreview}
+              style={{ padding: '10px 15px', backgroundColor: '#e8eaf6', color: '#283593', border: '1px solid #c5cae9', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', marginLeft: '10px' }}
+            >
+              👁️ Pratinjau LHV
+            </button>
           </div>
 
           {activeTab < 5 ? (
@@ -2557,6 +2667,14 @@ function App() {
           )}
         </div>
       </form>
+
+      {previewData && (
+        <LhvPreviewModal
+          data={previewData}
+          onClose={() => setPreviewData(null)}
+          onDownload={() => LHVLogic.downloadBlob(previewData.blob, previewData.filename)}
+        />
+      )}
 
       {/* MODAL PRATINJAU & CROP PDF */}
       {cropModal && (

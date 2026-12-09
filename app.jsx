@@ -2765,55 +2765,67 @@ function App() {
         )}
 
         {/* NAVIGASI TOMBOL FOOTER */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '40px', borderTop: '2px solid #eee', paddingTop: '20px' }}>
-          <div>
-            <button
-              type="button"
-              onClick={() => { saveDraft(); setActiveTab(prev => prev > 1 ? prev - 1 : prev); }}
-              disabled={activeTab === 1}
-              style={{ padding: '10px 20px', backgroundColor: activeTab === 1 ? '#e0e0e0' : '#fff', color: '#333', border: '1px solid #ccc', borderRadius: '4px', cursor: 'pointer', marginRight: '10px' }}
-            >
-              &laquo; Sebelumnya
+        <style>{`
+          .lhv-foot{margin-top:40px;border-top:2px solid #eee;padding-top:18px;display:flex;flex-direction:column;gap:14px}
+          .lhv-foot-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+          .lhv-foot-tools .sp{flex:1 1 auto}
+          .lhv-foot-nav{display:flex;align-items:center;justify-content:space-between;gap:12px}
+          .lhv-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:40px;padding:0 16px;border-radius:8px;border:1px solid transparent;font-size:14px;font-weight:600;line-height:1;cursor:pointer;white-space:nowrap;transition:background-color .15s,box-shadow .15s,transform .05s}
+          .lhv-btn:hover:not(:disabled){box-shadow:0 2px 6px rgba(0,0,0,.15)}
+          .lhv-btn:active:not(:disabled){transform:translateY(1px)}
+          .lhv-btn:disabled{opacity:.45;cursor:not-allowed}
+          .lhv-btn-ghost{background:#fff;color:#37474f;border-color:#cfd8dc}
+          .lhv-btn-ghost:hover:not(:disabled){background:#f5f7f8}
+          .lhv-btn-tool{background:#eef2fb;color:#283593;border-color:#c5cae9}
+          .lhv-btn-tool:hover:not(:disabled){background:#e3e9f8}
+          .lhv-btn-live{background:#e8f5f3;color:#00695c;border-color:#a7d7d0}
+          .lhv-btn-live.on{background:#00897b;color:#fff;border-color:#00897b}
+          .lhv-btn-danger{background:transparent;color:#c62828;border-color:#ef9a9a;font-weight:500}
+          .lhv-btn-danger:hover:not(:disabled){background:#ffebee}
+          .lhv-btn-primary{background:#1976d2;color:#fff}
+          .lhv-btn-primary:hover:not(:disabled){background:#1565c0}
+          .lhv-btn-go{background:#2e7d32;color:#fff;height:46px;padding:0 26px;font-size:15px}
+          .lhv-btn-go:hover:not(:disabled){background:#27692b}
+          @media (max-width:640px){.lhv-foot-tools .lhv-btn{flex:1 1 calc(50% - 8px)}.lhv-foot-tools .sp{display:none}.lhv-foot-nav{flex-direction:column-reverse;align-items:stretch}.lhv-foot-nav .lhv-btn{width:100%}}
+        `}</style>
+        <div className="lhv-foot">
+          <div className="lhv-foot-tools">
+            <button type="button" className="lhv-btn lhv-btn-tool" onClick={handlePreview} title="Susun LHV lalu tampilkan layar penuh sebelum diunduh">
+              <span>👁️</span> Pratinjau LHV
             </button>
-            <button
-              type="button"
-              onClick={hapusDraft}
-              style={{ padding: '10px 15px', backgroundColor: '#ffebee', color: '#c62828', border: '1px solid #ffcdd2', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}
-            >
-              🗑️ Mulai Laporan Baru (Hapus Draft)
+            <button type="button" className={'lhv-btn lhv-btn-live' + (liveOn ? ' on' : '')} onClick={() => setLiveOn(!liveOn)} title="Tampilkan LHV di samping formulir dan perbarui otomatis saat Anda mengisi">
+              <span>🖥️</span> {liveOn ? 'Pratinjau Langsung: Aktif' : 'Pratinjau Langsung'}
             </button>
-            <button
-              type="button"
-              onClick={handlePreview}
-              style={{ padding: '10px 15px', backgroundColor: '#e8eaf6', color: '#283593', border: '1px solid #c5cae9', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', marginLeft: '10px' }}
-            >
-              👁️ Pratinjau LHV
-            </button>
-            <button
-              type="button"
-              onClick={() => setLiveOn(!liveOn)}
-              style={{ padding: '10px 15px', backgroundColor: liveOn ? '#c8e6c9' : '#e0f2f1', color: '#00695c', border: '1px solid #80cbc4', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', marginLeft: '10px' }}
-            >
-              🖥️ Pratinjau Langsung {liveOn ? '(aktif)' : ''}
+            <span className="sp" />
+            <button type="button" className="lhv-btn lhv-btn-danger" onClick={hapusDraft} title="Menghapus seluruh isian dan draft tersimpan">
+              <span>🗑️</span> Mulai Laporan Baru
             </button>
           </div>
 
-          {activeTab < 5 ? (
+          <div className="lhv-foot-nav">
             <button
               type="button"
-              onClick={() => { saveDraft(); setActiveTab(activeTab + 1); }}
-              style={{ padding: '10px 20px', backgroundColor: '#1976d2', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}
+              className="lhv-btn lhv-btn-ghost"
+              onClick={() => { saveDraft(); setActiveTab(prev => prev > 1 ? prev - 1 : prev); }}
+              disabled={activeTab === 1}
             >
-              Selanjutnya &raquo;
+              &laquo; Sebelumnya
             </button>
-          ) : (
-            <button
-              type="submit"
-              style={{ padding: '15px 30px', backgroundColor: '#2e7d32', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '15px' }}
-            >
-              💾 Simpan &amp; Generate Word LHV
-            </button>
-          )}
+
+            {activeTab < 5 ? (
+              <button
+                type="button"
+                className="lhv-btn lhv-btn-primary"
+                onClick={() => { saveDraft(); setActiveTab(activeTab + 1); }}
+              >
+                Selanjutnya &raquo;
+              </button>
+            ) : (
+              <button type="submit" className="lhv-btn lhv-btn-go">
+                <span>💾</span> Simpan &amp; Generate Word LHV
+              </button>
+            )}
+          </div>
         </div>
       </form>
 

@@ -399,6 +399,8 @@
   // =========================================================================
   // Lebar gambar struktur organisasi di Word (mm). Halaman A4 dengan margin standar lebarnya ~160 mm.
   const STRUKTUR_WIDTH_MM = 160;
+  // Lebar gambar bila blok dipilih 1 kolom (halaman A4 ±160 mm)
+  const KOLOM1_WIDTH_MM = 150;
 
   // Lampiran R&D wajib bila memakai Permenperin 31/2022 atau 22/2020 DAN nilai brainware terisi
   function rndWajib(permenperin, nilaiBrainware) {
@@ -538,13 +540,27 @@
 
     const dynamicContext = {};
     const flatContext = {}; // daftar datar {judul, keterangan, gambar} per kategori (untuk template yang mem-batch sendiri)
+    // Pilihan 1/2 kolom per blok (BoM & alur proses). Kosong = ikut pengaturan layout umum
+    // (alur proses bawaannya 1 kolom karena sebelumnya selalu berupa daftar satu kolom).
+    const BLOK_LAYOUT = { fileBom: ["bom", null], fileAlurProsesLampiran: ["alur", "1"] };
+    const blokDuaKolom = {};
     for (const [stateKey, tplKey, widthMm, shape, groupTwo] of CATEGORY_CONFIG) {
       const list = state[stateKey] || [];
+      let pbBlok = perBaris;
+      let wBlok = stdWidthMm;
+      if (BLOK_LAYOUT[stateKey]) {
+        const [nama, bawaan] = BLOK_LAYOUT[stateKey];
+        const pilih = (state.layoutBlok || {})[nama];
+        const c = pilih === "1" || pilih === "2" ? pilih : bawaan;
+        if (c === "1") { pbBlok = 1; wBlok = KOLOM1_WIDTH_MM; }
+        else if (c === "2") { pbBlok = 2; wBlok = 70; }
+        blokDuaKolom[nama] = pbBlok === 2;
+      }
       const hasFile = list.some((it) => it && (it.file || (it.customBlobs && it.customBlobs.length > 0)));
-      const effectiveWidth = shape === "std" ? stdWidthMm : widthMm;
+      const effectiveWidth = shape === "std" ? wBlok : widthMm;
       const built = await buildDynamicList(list, effectiveWidth, shape, imageJobs, tick);
       flatContext[tplKey] = built;
-      dynamicContext[tplKey] = groupTwo ? groupIntoRows(built, perBaris) : built;
+      dynamicContext[tplKey] = groupTwo ? groupIntoRows(built, pbBlok) : built;
       if (hasFile) step(`Memproses ${tplKey}...`);
     }
 
@@ -603,7 +619,7 @@
       akta_perusahaan: "list_akta_pendirian", akta_sewa: "list_akta_sewa", bpom: "list_bpom",
       bukti_beli: "list_bukti_beli", bukti_listrik: "list_bukti_listrik", bukti_pabrik: "list_bukti_pabrik",
       daftar_gaji: "list_daftar_gaji", daftar_penyusutan: "list_daftar_penyusutan",
-      foto_bahan_baku: "list_foto_bahan_baku", foto_mesin: "list_foto_mesin", gambar_bom: "list_bom",
+      foto_bahan_baku: "list_foto_bahan_baku", foto_mesin: "list_foto_mesin",
       geotagging: "list_geotagging", invoice_bahan_baku: "list_invoice_bahan_baku",
       izin_usaha: "list_izin_usaha", ktp_karyawan: "list_ktp", nib_rba: "list_nib_rba", nie: "list_nie",
       sampel_ktp: "list_sampel_ktp", sert_merek: "list_sert_merek", sert_produk: "list_sert_produk",
@@ -611,7 +627,7 @@
     };
     const FLAT_ALIASES = {
       alur_proses_lampiran: "list_alur_proses_lampiran", npwp_lampiran: "list_npwp_lampiran",
-      struktur_pabrik: "list_struktur_pabrik", formulir_tkdn: "list_formulir",
+      struktur_pabrik: "list_struktur_pabrik", formulir_tkdn: "list_formulir", gambar_bom: "list_bom",
     };
     const aliasContext = {};
     for (const [alias, key] of Object.entries(BATCHED_ALIASES)) aliasContext[alias] = forBatch(flatContext[key] || []);
@@ -652,6 +668,8 @@
       nilai_tkdn: state.nilaiTkdn || "",
       terbilang_tkdn: state.terbilangTkdn || "",
       nilai_brainware: state.nilaiBrainware || "",
+      bom_dua_kolom: blokDuaKolom.bom !== undefined ? blokDuaKolom.bom : perBaris === 2,
+      alur_dua_kolom: !!blokDuaKolom.alur,
       tampilkan_rnd: rndWajib(state.permenperin, state.nilaiBrainware) || (flatContext.list_dokumen_pengembangan || []).length > 0,
       rnd_wajib: rndWajib(state.permenperin, state.nilaiBrainware),
       terbilang_brainware: state.terbilangBrainware || "",

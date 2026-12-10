@@ -1137,6 +1137,7 @@ function App() {
   const [rekapBahanBaku, setRekapBahanBaku] = useState([{ id: 1, nama_bahan: '', produsen: '', asal: 'DN' }]);
   const [modeRekapBahanBaku, setModeRekapBahanBaku] = useState('tabel');
   const [layoutGambar, setLayoutGambar] = useState('2');
+  const [layoutBlok, setLayoutBlok] = useState({ bom: '', alur: '1' });
   const [fileRekapBahanBaku, setFileRekapBahanBaku] = useState(null);
 
   // ==========================================
@@ -1269,6 +1270,7 @@ function App() {
     rekapBahanBaku: setRekapBahanBaku,
     modeRekapBahanBaku: setModeRekapBahanBaku,
     layoutGambar: setLayoutGambar,
+    layoutBlok: setLayoutBlok,
     fileRekapBahanBaku: setFileRekapBahanBaku,
   };
 
@@ -1296,7 +1298,7 @@ function App() {
     fileRekapBahanBaku,
     customBlobsRekap: customBlobsSingle.rekapBahanBaku?.blobs || null,
     widthOverrides: Object.fromEntries(Object.entries(customBlobsSingle || {}).map(([k, v]) => [k, v && v.rectMeta && v.rectMeta[0] ? v.rectMeta[0].widthMm || null : null])),
-    layoutGambar, acuanPeraturan, samaDenganKantor,
+    layoutGambar, layoutBlok, acuanPeraturan, samaDenganKantor,
     fileCover, fileLogo, fileTtdVerifikator,
     fileStruktur, customBlobsStruktur: customBlobsSingle.struktur?.blobs || null,
     fileAlurProduksi, customBlobsAlurProduksi: customBlobsSingle.alurProduksi?.blobs || null,
@@ -1713,6 +1715,25 @@ function App() {
   const tabStyle = (n) => ({ padding: '10px 15px', cursor: 'pointer', borderBottom: activeTab === n ? '3px solid #1976d2' : '3px solid transparent', color: activeTab === n ? '#1976d2' : '#555', fontWeight: activeTab === n ? 'bold' : 'normal', backgroundColor: activeTab === n ? '#f0f7ff' : 'transparent', transition: '0.3s', whiteSpace: 'nowrap' });
 
   // Render Blok Dinamis dengan penyematan ImagePreview + Tombol Crop PDF
+  // Pilihan susunan 1 / 2 kolom di Word untuk satu blok dokumen (BoM, alur proses)
+  const renderKolomPilihan = (kunci, bolehIkutUmum) => {
+    const nilai = (layoutBlok && layoutBlok[kunci]) || '';
+    const set = (v) => setLayoutBlok({ ...(layoutBlok || {}), [kunci]: v });
+    const opsi = [['1', '1 kolom', 'gambar besar satu per baris'], ['2', '2 kolom', 'dua gambar per baris']];
+    if (bolehIkutUmum) opsi.push(['', 'Ikut layout umum', 'sesuai pilihan di tab 5']);
+    return (
+      <div style={{ margin: '4px 0 10px', padding: '8px 12px', backgroundColor: '#f1f8e9', border: '1px solid #c5e1a5', borderRadius: '6px', fontSize: '13px', display: 'flex', flexWrap: 'wrap', gap: '6px 16px', alignItems: 'center' }}>
+        <strong style={{ color: '#33691e' }}>Susunan di Word:</strong>
+        {opsi.map(([v, label, ket]) => (
+          <label key={v || 'umum'} style={{ cursor: 'pointer' }} title={ket}>
+            <input type="radio" name={'kolom-' + kunci} checked={nilai === v} onChange={() => set(v)} /> {label}
+            <span style={{ color: '#777', fontSize: '11px' }}> ({ket})</span>
+          </label>
+        ))}
+      </div>
+    );
+  };
+
   const renderDynamicBlock = (title, state, setState) => (
     <div style={{ ...sectionStyle, backgroundColor: '#fff' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', margin: '0 0 10px 0' }}>
@@ -2513,6 +2534,7 @@ function App() {
                 </div>
 
                 {renderDynamicBlock("Bukti Kerja Sama", fileBuktiKerjasama, setFileBuktiKerjasama)}
+                {renderKolomPilihan('bom', true)}
                 {renderDynamicBlock("Data Rincian Kebutuhan/Gambar Teknik/BoM", fileBom, setFileBom)}
                 {renderDynamicBlock("Sertifikat TKDN Komponen Utama", fileSertifikatTkdn, setFileSertifikatTkdn)}
                 {renderDynamicBlock("Kartu Identitas Kewarganegaraan (KTP)", fileKtp, setFileKtp)}
@@ -2615,6 +2637,7 @@ function App() {
                 </div>
 
                 {renderDynamicBlock("4. Bukti Kepemilikan Pabrik / Fasilitas Produksi", fileBuktiPabrik, setFileBuktiPabrik)}
+                {renderKolomPilihan('bom', true)}
                 {renderDynamicBlock("5. Data Rincian BoM / Gambar Teknik", fileBom, setFileBom)}
                 {renderDynamicBlock("6. Sertifikat TKDN Komponen Utama", fileSertifikatTkdn, setFileSertifikatTkdn)}
                 {renderDynamicBlock("7. Bukti Pembelian Komponen Utama", fileBuktiBeli, setFileBuktiBeli)}
@@ -2738,6 +2761,7 @@ function App() {
             {jenisLhv !== 'BMP' && (
               <>
                 <ReuseButton label='Gunakan file yang sama dari "Diagram Alur Proses Produksi" (Dokumen Pendukung)' onClick={() => salinFileTunggal(fileAlurProduksi, 'alurProduksi', setFileAlurProsesLampiran, 'Alur Proses Produksi')} />
+                {renderKolomPilihan('alur', false)}
                 {renderDynamicBlock("e. Alur Proses Produksi Pabrik", fileAlurProsesLampiran, setFileAlurProsesLampiran)}
               </>
             )}

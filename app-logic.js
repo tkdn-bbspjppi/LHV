@@ -542,7 +542,7 @@
     const flatContext = {}; // daftar datar {judul, keterangan, gambar} per kategori (untuk template yang mem-batch sendiri)
     // Pilihan 1/2 kolom per blok (BoM & alur proses). Kosong = ikut pengaturan layout umum
     // (alur proses bawaannya 1 kolom karena sebelumnya selalu berupa daftar satu kolom).
-    const BLOK_LAYOUT = { fileBom: ["bom", null], fileAlurProsesLampiran: ["alur", "1"] };
+    const BLOK_LAYOUT = { fileBom: ["bom", null], fileAlurProsesLampiran: ["alur", "1"], fileNpwpLampiran: ["npwp", null] };
     const blokDuaKolom = {};
     for (const [stateKey, tplKey, widthMm, shape, groupTwo] of CATEGORY_CONFIG) {
       const list = state[stateKey] || [];
@@ -670,6 +670,9 @@
       nilai_brainware: state.nilaiBrainware || "",
       bom_dua_kolom: blokDuaKolom.bom !== undefined ? blokDuaKolom.bom : perBaris === 2,
       alur_dua_kolom: !!blokDuaKolom.alur,
+      npwp_dua_kolom: blokDuaKolom.npwp !== undefined ? blokDuaKolom.npwp : perBaris === 2,
+      // Cetak "Tidak ada ..." di LHV bila suatu dokumen tidak diunggah (bawaan aktif)
+      ket_tidak_ada: state.ketTidakAda !== false,
       // Lampiran R&D hanya dicetak bila ada dokumen yang diunggah (tergantung klaim pengembangan dari perusahaan)
       tampilkan_rnd: (flatContext.list_dokumen_pengembangan || []).length > 0,
       terbilang_brainware: state.terbilangBrainware || "",

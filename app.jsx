@@ -1052,6 +1052,7 @@ function App() {
   // ==========================================
   const [formulirVerifikasi, setFormulirVerifikasi] = useState([]);
   const [formulirTulisKet, setFormulirTulisKet] = useState(false);
+  const [ketTidakAda, setKetTidakAda] = useState(true);
   const [modeFormulir, setModeFormulir] = useState('perItem');
   const [fileFormulirGabungan, setFileFormulirGabungan] = useState(null);
 
@@ -1194,6 +1195,7 @@ function App() {
     acuanPeraturan: setAcuanPeraturan,
     formulirVerifikasiList: setFormulirVerifikasi,
     formulirTulisKet: setFormulirTulisKet,
+    ketTidakAda: setKetTidakAda,
     templateVarian: setTemplateVarian,
     modeFormulir: setModeFormulir,
     fileFormulirGabungan: setFileFormulirGabungan,
@@ -1280,7 +1282,7 @@ function App() {
     customBlobsSingle,
     modeFormulir, fileFormulirGabungan, templateVarian,
     formulirVerifikasiList: formulirVerifikasi,
-    formulirTulisKet,
+    formulirTulisKet, ketTidakAda,
     jenisLhv, namaPerusahaan, tanggalLhv, idBerkas, permenperin,
     coverMode, coverColor, kbliDeskripsi, namaLembagaCover, fileFotoCover,
     skalaPerusahaan, noIzin,
@@ -2316,6 +2318,11 @@ function App() {
           <div>
             <h3 style={{ color: '#333', marginTop: 0, marginBottom: '20px' }}>Dokumen Pendukung ({jenisLhv})</h3>
 
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', margin: '0 0 15px 0', padding: '10px 14px', backgroundColor: '#f1f8e9', border: '1px solid #c5e1a5', borderRadius: '6px', fontSize: '13px', cursor: 'pointer' }}>
+              <input type="checkbox" checked={ketTidakAda} onChange={(e) => setKetTidakAda(e.target.checked)} style={{ marginTop: '3px' }} />
+              <span><strong>Cetak keterangan "Tidak ada ..." bila dokumen tidak diunggah.</strong> Mis. jika Sertifikat Produk atau BPOM kosong, LHV menulis "Tidak ada sertifikat produk." / "Tidak ada BPOM." di bagian tersebut. Matikan bila bagian kosong tidak perlu diberi keterangan.</span>
+            </label>
+
             <div style={{ padding: '15px', backgroundColor: '#fff8e1', border: '1px solid #ffe082', borderRadius: '6px', marginBottom: '20px' }}>
               <label style={{ fontWeight: 'bold', fontSize: '13px' }}>🖼️ Tata Letak Galeri Foto (berlaku untuk semua bagian di tab ini):</label>
               <div style={{ display: 'flex', gap: '15px', marginTop: '8px', flexWrap: 'wrap' }}>
@@ -2671,6 +2678,7 @@ function App() {
             {renderDynamicBlock("b. NIB RBA", fileNibRba, setFileNibRba)}
             {renderDynamicBlock("c. Sertifikat Standar", fileSertifikatStandar, setFileSertifikatStandar)}
             {renderDynamicBlock("d. Surat Izin Operasional / IZIN", fileIzinUsaha, setFileIzinUsaha)}
+            {renderKolomPilihan('npwp', true)}
             {renderDynamicBlock("e. NPWP Perusahaan", fileNpwpLampiran, setFileNpwpLampiran)}
 
             {renderDynamicBlock("f. Sertifikat Merek", fileSertifikatMerek, setFileSertifikatMerek)}

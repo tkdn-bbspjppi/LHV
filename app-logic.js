@@ -524,7 +524,9 @@
     step(`Memuat template ${jenisLhv}...`);
 
     const logoToken = await processSingleImage(state.fileLogo, null, 20, imageJobs, "logo", tick);
-    const ttdToken = await processSingleImage(state.fileTtdVerifikator, null, 20, imageJobs, "ttd", tick);
+    const ttdToken = await processSingleImage(
+      state.fileTtdVerifikator, state.customBlobsTtd ? state.customBlobsTtd.slice(0, 1) : null, (state.widthOverrides && state.widthOverrides.ttd) || 20, imageJobs, "ttd", tick
+    );
     const strukturToken = await processSingleImage(
       state.fileStruktur, state.customBlobsStruktur, (state.widthOverrides && state.widthOverrides.struktur) || STRUKTUR_WIDTH_MM, imageJobs, "struktur", tick
     );

@@ -1307,6 +1307,7 @@ function App() {
     widthOverrides: Object.fromEntries(Object.entries(customBlobsSingle || {}).map(([k, v]) => [k, v && v.rectMeta && v.rectMeta[0] ? v.rectMeta[0].widthMm || null : null])),
     layoutGambar, layoutBlok, acuanPeraturan, samaDenganKantor,
     fileCover, fileLogo, fileTtdVerifikator,
+    customBlobsTtd: customBlobsSingle.ttd?.blobs || null,
     fileStruktur, customBlobsStruktur: customBlobsSingle.struktur?.blobs || null,
     fileAlurProduksi, customBlobsAlurProduksi: customBlobsSingle.alurProduksi?.blobs || null,
     fileFotoBarang, fileFotoProdukUtama,
@@ -2192,10 +2193,25 @@ function App() {
                 <div style={{ gridColumn: '1 / -1', padding: '10px', backgroundColor: '#fff', borderRadius: '4px', border: '1px dashed #ccc' }}>
                   <label style={{ fontWeight: 'bold', fontSize: '13px' }}>Scan Tanda Tangan Verifikator (PNG):</label>
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '5px' }}>
-                    <input type="file" accept="image/png" onChange={(e) => setFileTtdVerifikator(e.target.files[0])} style={{ flex: 1 }} />
-                    <GDriveButton mimeTypes={['image/png']} onFile={setFileTtdVerifikator} />
+                    <input type="file" accept="image/png, image/jpeg" onChange={(e) => updateSingleFile('ttd', setFileTtdVerifikator, e.target.files[0])} style={{ flex: 1 }} />
+                    <GDriveButton mimeTypes={['image/png', 'image/jpeg']} onFile={(f) => updateSingleFile('ttd', setFileTtdVerifikator, f)} />
                   </div>
-                  <ImagePreview file={fileTtdVerifikator} targetWidth="2 cm" />
+                  <ImagePreview
+                    file={fileTtdVerifikator}
+                    targetWidth="2 cm"
+                    customBlobs={customBlobsSingle.ttd?.blobs}
+                    cropRects={customBlobsSingle.ttd?.rectMeta}
+                    onOpenCrop={() => setCropModal({
+                      file: fileTtdVerifikator,
+                      isFormulir: false,
+                      initialRects: customBlobsSingle.ttd?.rectMeta,
+                      onApply: (blobs, rectMeta) => {
+                        setCustomBlobsSingle((prev) => ({ ...prev, ttd: { blobs: (blobs || []).slice(0, 1), rectMeta: (rectMeta || []).slice(0, 1) } }));
+                        setCropModal(null);
+                      }
+                    })}
+                  />
+                  <div style={{ fontSize: '11px', color: '#777', marginTop: '4px' }}>Klik <strong>✂️ Pratinjau &amp; Crop</strong> untuk memangkas area kosong di sekitar tanda tangan dan mengatur lebarnya di Word.</div>
                 </div>
                 <div>
                   <label style={{ fontWeight: 'bold', fontSize: '13px' }}>Pejabat yang Mengetahui:</label>

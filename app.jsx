@@ -1114,6 +1114,7 @@ function App() {
   const [fileDokumenPengembangan, setFileDokumenPengembangan] = useState([{ id: 100, file: null, keterangan: 'Dokumen Pengembangan' }]);
   const [fileAktaPendirian, setFileAktaPendirian] = useState([{ id: 121, file: null, keterangan: 'Akta Pendirian/Perubahan Terakhir' }]);
   const [fileNibRba, setFileNibRba] = useState([{ id: 101, file: null, keterangan: 'NIB RBA' }]);
+  const [fileNibRbaIndustri, setFileNibRbaIndustri] = useState([{ id: 131, file: null, keterangan: 'NIB RBA Perusahaan Industri' }]);
   const [fileSertifikatStandar, setFileSertifikatStandar] = useState([{ id: 102, file: null, keterangan: 'Sertifikat Standar' }]);
   const [fileIzinUsaha, setFileIzinUsaha] = useState([{ id: 103, file: null, keterangan: 'Izin Usaha' }]);
   const [fileNpwpLampiran, setFileNpwpLampiran] = useState([{ id: 104, file: null, keterangan: 'NPWP' }]);
@@ -1252,6 +1253,7 @@ function App() {
     fileDokumenPengembangan: setFileDokumenPengembangan,
     fileAktaPendirian: setFileAktaPendirian,
     fileNibRba: setFileNibRba,
+    fileNibRbaIndustri: setFileNibRbaIndustri,
     fileSertifikatStandar: setFileSertifikatStandar,
     fileIzinUsaha: setFileIzinUsaha,
     fileNpwpLampiran: setFileNpwpLampiran,
@@ -1325,7 +1327,7 @@ function App() {
     fileMesinDnBmp, fileLokasiBmp, fileI40Bmp, fileSdmBmp, fileSertifikatBmp,
     fileHijauBmp, fileEksporBmp, fileMerekDnBmp, fileEsgBmp, fileAwardsBmp,
     fileSiinasBmp,
-    fileDokumenPengembangan, fileAktaPendirian, fileNibRba, fileSertifikatStandar, fileIzinUsaha, fileNpwpLampiran,
+    fileDokumenPengembangan, fileAktaPendirian, fileNibRba, fileNibRbaIndustri, fileSertifikatStandar, fileIzinUsaha, fileNpwpLampiran,
     fileSertifikatMerek, fileSertifikatProduk, fileNie, fileBpom,
     fileFotoProduk, fileFotoBahanBaku, fileInvoiceBahanBaku,
     fileAlurProsesLampiran, fileDaftarGaji, fileSampelKtp, fileStrukturPabrik,
@@ -2675,7 +2677,8 @@ function App() {
 
             <h4 style={{ backgroundColor: '#e3f2fd', padding: '10px', borderRadius: '4px', color: '#0d47a1' }}>1. Legalitas Perusahaan</h4>
             {renderDynamicBlock("a. Akta Pendirian/Perubahan Terakhir", fileAktaPendirian, setFileAktaPendirian)}
-            {renderDynamicBlock("b. NIB RBA", fileNibRba, setFileNibRba)}
+            {renderDynamicBlock(jenisLhv === 'Kerjasama' ? "b. NIB RBA Pelaku Usaha" : "b. NIB RBA", fileNibRba, setFileNibRba)}
+            {jenisLhv === 'Kerjasama' && renderDynamicBlock("b2. NIB RBA Perusahaan Industri", fileNibRbaIndustri, setFileNibRbaIndustri)}
             {renderDynamicBlock("c. Sertifikat Standar", fileSertifikatStandar, setFileSertifikatStandar)}
             {renderDynamicBlock("d. Surat Izin Operasional / IZIN", fileIzinUsaha, setFileIzinUsaha)}
             {renderKolomPilihan('npwp', true)}

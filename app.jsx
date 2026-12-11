@@ -1605,13 +1605,8 @@ function App() {
     }
   };
 
-  const peringatanLampiran = () => {
-    const w = [];
-    if (LHVLogic.rndWajib(permenperin, nilaiBrainware) && !(fileDokumenPengembangan || []).some((it) => it && (it.file || (it.customBlobs && it.customBlobs.length)))) {
-      w.push('Nilai brainware terisi dengan ' + permenperin + ', sehingga LHV wajib memuat lampiran dokumen R&D. Dokumen belum diunggah di menu 5 (0. Dokumen Pengembangan / R&D).');
-    }
-    return w;
-  };
+  // Lampiran R&D bersifat opsional (tergantung klaim pengembangan dari perusahaan), jadi tidak ada peringatan wajib.
+  const peringatanLampiran = () => [];
 
   // Menyusun dokumen Word dari isian saat ini (dipakai tombol Pratinjau & panel langsung)
   const buildPreviewDoc = async (onProgress) => {
@@ -2655,15 +2650,11 @@ function App() {
             <h3 style={{ borderBottom: '2px solid #ddd', paddingBottom: '10px' }}>Berkas Lampiran LHV Dokumen</h3>
 
             <h4 style={{ backgroundColor: '#f3e5f5', padding: '10px', borderRadius: '4px', color: '#6a1b9a' }}>0. Dokumen Pengembangan / R&amp;D</h4>
-            {LHVLogic.rndWajib(permenperin, nilaiBrainware) ? (
-              <div style={{ padding: '10px 14px', marginBottom: '10px', borderRadius: '6px', fontSize: '13px', backgroundColor: '#fff3e0', border: '1px solid #ffcc80', color: '#bf360c' }}>
-                <strong>Wajib dilampirkan.</strong> Acuan <em>{permenperin}</em> dengan nilai brainware {nilaiBrainware}% mengharuskan lampiran dokumen R&amp;D di LHV. Unggah dokumennya di bawah ini; bagian ini otomatis muncul di Word.
-              </div>
-            ) : (
-              <div style={{ padding: '8px 12px', marginBottom: '10px', borderRadius: '6px', fontSize: '12px', backgroundColor: '#f5f5f5', color: '#666' }}>
-                Lampiran R&amp;D menjadi wajib bila memakai Permenperin No. 31 Tahun 2022 atau No. 22 Tahun 2020 dan nilai brainware terisi. Jika Anda tetap mengunggah dokumen di sini, lampirannya akan dicetak.
-              </div>
-            )}
+            <div style={{ padding: '8px 12px', marginBottom: '10px', borderRadius: '6px', fontSize: '12px', backgroundColor: LHVLogic.rndWajib(permenperin, nilaiBrainware) ? '#e3f2fd' : '#f5f5f5', border: LHVLogic.rndWajib(permenperin, nilaiBrainware) ? '1px solid #90caf9' : 'none', color: '#455a64' }}>
+              <strong>Opsional.</strong> Unggah dokumen R&amp;D hanya jika perusahaan mengklaim ada pengembangan produk
+              {LHVLogic.rndWajib(permenperin, nilaiBrainware) ? ' (berlaku untuk ' + permenperin + ' dengan nilai brainware terisi)' : ''}.
+              Jika tidak ada dokumen yang diunggah, bagian lampiran R&amp;D tidak dicetak di LHV.
+            </div>
             {renderDynamicBlock("Dokumen Pengembangan", fileDokumenPengembangan, setFileDokumenPengembangan)}
 
             <h4 style={{ backgroundColor: '#e3f2fd', padding: '10px', borderRadius: '4px', color: '#0d47a1' }}>1. Legalitas Perusahaan</h4>

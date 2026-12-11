@@ -670,8 +670,8 @@
       nilai_brainware: state.nilaiBrainware || "",
       bom_dua_kolom: blokDuaKolom.bom !== undefined ? blokDuaKolom.bom : perBaris === 2,
       alur_dua_kolom: !!blokDuaKolom.alur,
-      tampilkan_rnd: rndWajib(state.permenperin, state.nilaiBrainware) || (flatContext.list_dokumen_pengembangan || []).length > 0,
-      rnd_wajib: rndWajib(state.permenperin, state.nilaiBrainware),
+      // Lampiran R&D hanya dicetak bila ada dokumen yang diunggah (tergantung klaim pengembangan dari perusahaan)
+      tampilkan_rnd: (flatContext.list_dokumen_pengembangan || []).length > 0,
       terbilang_brainware: state.terbilangBrainware || "",
       nilai_bmp: state.nilaiBmp || "",
       terbilang_bmp: state.terbilangBmp || "",

@@ -214,7 +214,7 @@
 
       // Paragraf yang isinya HANYA tag keterangan: tampilkan hanya jika keterangannya terisi,
       // supaya tidak tersisa baris kosong ketika pengguna memilih tanpa keterangan.
-      const capOnly = normalized.trim().match(/^\{\{\s*([\w\[\]\.]*keterangan[\w\[\]\.]*)\s*\}\}$/i);
+      const capOnly = normalized.trim().match(/^\{\{\s*([\w\[\]\.]*(?:keterangan|judul)[\w\[\]\.]*)\s*\}\}$/i);
       if (capOnly) {
         p.parentNode.insertBefore(doc.createTextNode(`{% if ${capOnly[1]} %}`), p);
         p.parentNode.insertBefore(doc.createTextNode(`{% endif %}`), p.nextSibling);

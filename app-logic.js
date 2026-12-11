@@ -314,7 +314,7 @@
       const widthMm = (item.cropRects && item.cropRects[0] && item.cropRects[0].widthMm) || defaultWidthMm;
       const hasCustom = Array.isArray(item.customBlobs) && item.customBlobs.length > 0;
       if (!item.file && !hasCustom) continue;
-      const noKet = !!item.tanpaKeterangan && shape !== "formulir";
+      const noKet = !!item.tanpaKeterangan;
       const keterangan = noKet ? "" : shape === "formulir" ? item.judul || "" : item.keterangan || "";
 
       // Prioritas 1: Hasil crop manual dari modal pratinjau

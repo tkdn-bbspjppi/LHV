@@ -1051,6 +1051,7 @@ function App() {
   // STATE MENU 3: HASIL VERIFIKASI (DINAMIS)
   // ==========================================
   const [formulirVerifikasi, setFormulirVerifikasi] = useState([]);
+  const [formulirTulisKet, setFormulirTulisKet] = useState(false);
   const [modeFormulir, setModeFormulir] = useState('perItem');
   const [fileFormulirGabungan, setFileFormulirGabungan] = useState(null);
 
@@ -1192,6 +1193,7 @@ function App() {
     nipPejabat: setNipPejabat,
     acuanPeraturan: setAcuanPeraturan,
     formulirVerifikasiList: setFormulirVerifikasi,
+    formulirTulisKet: setFormulirTulisKet,
     templateVarian: setTemplateVarian,
     modeFormulir: setModeFormulir,
     fileFormulirGabungan: setFileFormulirGabungan,
@@ -1278,6 +1280,7 @@ function App() {
     customBlobsSingle,
     modeFormulir, fileFormulirGabungan, templateVarian,
     formulirVerifikasiList: formulirVerifikasi,
+    formulirTulisKet,
     jenisLhv, namaPerusahaan, tanggalLhv, idBerkas, permenperin,
     coverMode, coverColor, kbliDeskripsi, namaLembagaCover, fileFotoCover,
     skalaPerusahaan, noIzin,
@@ -1310,9 +1313,10 @@ function App() {
           judul: 'Formulir Verifikasi (Dokumen Gabungan)',
           file: fileFormulirGabungan,
           customBlobs: customBlobsSingle.formulirGabungan?.blobs || null,
-          cropRects: customBlobsSingle.formulirGabungan?.rectMeta || null
+          cropRects: customBlobsSingle.formulirGabungan?.rectMeta || null,
+          tanpaKeterangan: !formulirTulisKet
         }]
-      : formulirVerifikasi,
+      : formulirVerifikasi.map((f) => ({ ...f, tanpaKeterangan: !formulirTulisKet })),
     fileBuktiPabrik, fileFotoLingkungan, fileBom, fileSertifikatTkdn, fileBuktiBeli, fileKtp,
     fileBuktiKerjasama,
     fileTenagaKerjaBmp, fileInvestasiBmp, fileKemitraanBmp, fileSubstitusiBmp,
@@ -2210,6 +2214,11 @@ function App() {
         {activeTab === 3 && (
           <div>
             <h3 style={{ color: '#333', marginTop: 0, marginBottom: '5px' }}>Rincian Hasil Verifikasi</h3>
+
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', margin: '0 0 12px 0', padding: '6px 12px', backgroundColor: '#f1f8e9', border: '1px solid #c5e1a5', borderRadius: '6px', fontSize: '13px', cursor: 'pointer' }}>
+              <input type="checkbox" checked={formulirTulisKet} onChange={(e) => setFormulirTulisKet(e.target.checked)} />
+              <span><strong>Tulis keterangan di LHV</strong> (mis. "Formulir 1.1" di atas tiap formulir)</span>
+            </label>
 
             <div style={{ display: 'flex', gap: '15px', margin: '0 0 15px 0' }}>
               <label style={{ fontWeight: 'normal', cursor: 'pointer', fontSize: '13px' }}>

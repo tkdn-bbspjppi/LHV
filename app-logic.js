@@ -307,7 +307,7 @@
     return token;
   }
 
-  async function buildDynamicList(list, defaultWidthMm, shape, imageJobs, tick) {
+  async function buildDynamicList(list, defaultWidthMm, shape, imageJobs, tick, maxPx = 1200) {
     const result = [];
     for (const item of list || []) {
       // Ukuran khusus dari modal crop (cropRects[0].widthMm) menggantikan lebar bawaan layout
@@ -322,7 +322,7 @@
         tick && tick(`Memuat potongan manual: ${item.file?.name || keterangan}...`);
         for (let idx = 0; idx < item.customBlobs.length; idx++) {
           let blob = item.customBlobs[idx];
-          if (shape === "std") blob = await normalizeImageProportional(blob, 1200);
+          if (shape === "std") blob = await normalizeImageProportional(blob, maxPx);
           const token = nextToken("dyn");
           imageJobs.set(token, { blob, widthMm });
           const caption = noKet
@@ -343,7 +343,7 @@
         const pages = await extractPdfPagesAsBlobs(item.file, shape === "formulir");
         for (let idx = 0; idx < pages.length; idx++) {
           let blob = pages[idx];
-          if (shape === "std") blob = await normalizeImageProportional(blob, 1200);
+          if (shape === "std") blob = await normalizeImageProportional(blob, maxPx);
           const token = nextToken("dyn");
           imageJobs.set(token, { blob, widthMm });
           const caption = noKet ? "" : keterangan ? `${keterangan} (Halaman ${idx + 1})` : `Halaman ${idx + 1}`;
@@ -352,14 +352,14 @@
       } else if (isExcelFile(item.file)) {
         tick && tick(`Menggambar tabel dari Excel: ${item.file.name}...`);
         let blob = await ExcelRender.renderExcelToImage(item.file);
-        if (shape === "std") blob = await normalizeImageProportional(blob, 1200);
+        if (shape === "std") blob = await normalizeImageProportional(blob, maxPx);
         const token = nextToken("dyn");
         imageJobs.set(token, { blob, widthMm });
         result.push({ judul: keterangan, keterangan: keterangan, gambar: token });
       } else {
         let blob = item.file;
         tick && tick(`Memproses berkas: ${item.file.name || keterangan}...`);
-        if (shape === "std") blob = await normalizeImageProportional(blob, 1200);
+        if (shape === "std") blob = await normalizeImageProportional(blob, maxPx);
         const token = nextToken("dyn");
         imageJobs.set(token, { blob, widthMm });
         result.push({ judul: keterangan, keterangan: keterangan, gambar: token });
@@ -398,7 +398,7 @@
   // 3. KATEGORI DOKUMEN DINAMIS
   // =========================================================================
   // Lebar gambar struktur organisasi di Word (mm). Halaman A4 dengan margin standar lebarnya ~160 mm.
-  const STRUKTUR_WIDTH_MM = 160;
+  const STRUKTUR_WIDTH_MM = 165; // = lebar area cetak halaman (6,5 inci)
   // Lebar gambar bila blok dipilih 1 kolom (halaman A4 ±160 mm)
   const KOLOM1_WIDTH_MM = 150;
 
@@ -558,8 +558,9 @@
         blokDuaKolom[nama] = pbBlok === 2;
       }
       const hasFile = list.some((it) => it && (it.file || (it.customBlobs && it.customBlobs.length > 0)));
-      const effectiveWidth = shape === "std" ? wBlok : widthMm;
-      const built = await buildDynamicList(list, effectiveWidth, shape, imageJobs, tick);
+      const lebarKhusus = stateKey === "fileStrukturPabrik"; // bagan struktur: selebar halaman agar terbaca
+      const effectiveWidth = lebarKhusus ? widthMm : shape === "std" ? wBlok : widthMm;
+      const built = await buildDynamicList(list, effectiveWidth, shape, imageJobs, tick, lebarKhusus ? 2600 : 1200);
       flatContext[tplKey] = built;
       dynamicContext[tplKey] = groupTwo ? groupIntoRows(built, pbBlok) : built;
       if (hasFile) step(`Memproses ${tplKey}...`);

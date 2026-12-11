@@ -402,6 +402,12 @@
   // Lebar gambar bila blok dipilih 1 kolom (halaman A4 ±160 mm)
   const KOLOM1_WIDTH_MM = 150;
 
+  // Angka desimal ditulis dengan koma (format Indonesia): 85.5 -> 85,5. Kosong -> "".
+  function fmtDesimal(v) {
+    if (v === null || v === undefined) return "";
+    return String(v).trim().replace(/%/g, "").trim().replace(".", ",");
+  }
+
   // Lampiran R&D wajib bila memakai Permenperin 31/2022 atau 22/2020 DAN nilai brainware terisi
   function rndWajib(permenperin, nilaiBrainware) {
     const p = String(permenperin || "").replace(/\s+/g, " ");
@@ -669,9 +675,13 @@
       kode_hs: state.kodeHs || "",
       merek_barang: state.merekBarang || "",
       kelompok_barang: state.kelompokBarang || "",
-      nilai_tkdn: state.nilaiTkdn || "",
+      nilai_tkdn: fmtDesimal(state.nilaiTkdn),
       terbilang_tkdn: state.terbilangTkdn || "",
-      nilai_brainware: state.nilaiBrainware || "",
+      nilai_brainware: fmtDesimal(state.nilaiBrainware) || "-",
+      // Brainware: bila tidak diisi cukup tulis "-" (tanpa "% ( ... )")
+      brainware_teks: fmtDesimal(state.nilaiBrainware)
+        ? fmtDesimal(state.nilaiBrainware) + " % ( " + (state.terbilangBrainware || "") + " )"
+        : "-",
       bom_dua_kolom: blokDuaKolom.bom !== undefined ? blokDuaKolom.bom : perBaris === 2,
       alur_dua_kolom: !!blokDuaKolom.alur,
       npwp_dua_kolom: blokDuaKolom.npwp !== undefined ? blokDuaKolom.npwp : perBaris === 2,
@@ -679,8 +689,8 @@
       ket_tidak_ada: state.ketTidakAda !== false,
       // Lampiran R&D hanya dicetak bila ada dokumen yang diunggah (tergantung klaim pengembangan dari perusahaan)
       tampilkan_rnd: (flatContext.list_dokumen_pengembangan || []).length > 0,
-      terbilang_brainware: state.terbilangBrainware || "",
-      nilai_bmp: state.nilaiBmp || "",
+      terbilang_brainware: state.terbilangBrainware || (fmtDesimal(state.nilaiBrainware) ? "" : "-"),
+      nilai_bmp: fmtDesimal(state.nilaiBmp),
       terbilang_bmp: state.terbilangBmp || "",
       skala_perusahaan: state.skalaPerusahaan || "",
       no_izin: state.noIzin || "",

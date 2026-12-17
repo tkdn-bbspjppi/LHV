@@ -812,6 +812,35 @@
 
     zip.file("[Content_Types].xml", contentTypesXml, { createFolders: false });
 
+    // Daftar isi (field TOC) harus mengikuti isi LHV hasil generate, bukan isi template.
+    // Tandai field TOC sebagai "dirty" dan minta Word memperbarui field saat dokumen dibuka.
+    {
+      const docFile = zip.file("word/document.xml");
+      if (docFile) {
+        let docXml = await docFile.async("string");
+        docXml = docXml.replace(
+          /(<w:fldChar\b(?![^>]*w:dirty)[^>]*w:fldCharType="begin")([^>]*\/>)((?:(?!<w:fldChar)[\s\S])*?<w:instrText[^>]*>\s*TOC\b)/g,
+          '$1 w:dirty="true"$2$3'
+        );
+        zip.file("word/document.xml", docXml, { createFolders: false });
+      }
+      const setFile = zip.file("word/settings.xml");
+      if (setFile) {
+        let st = await setFile.async("string");
+        if (!/<w:updateFields\b/.test(st)) {
+          // urutan elemen skema: updateFields berada sebelum hdrShapeDefaults/footnotePr/endnotePr/compat/...
+          const anchors = ["hdrShapeDefaults", "footnotePr", "endnotePr", "compat", "docVars", "rsids", "mathPr", "attachedSchema", "themeFontLang", "clrSchemeMapping", "doNotIncludeSubdocsInStats", "doNotAutoCompressPictures", "forceUpgrade", "captions", "readModeInkLockDown", "smartTagType", "shapeDefaults", "decimalSymbol", "listSeparator"];
+          let done = false;
+          for (const a of anchors) {
+            const m = st.match(new RegExp("<w:" + a + "\\b"));
+            if (m) { st = st.slice(0, m.index) + '<w:updateFields w:val="true"/>' + st.slice(m.index); done = true; break; }
+          }
+          if (!done) st = st.replace("</w:settings>", '<w:updateFields w:val="true"/></w:settings>');
+          zip.file("word/settings.xml", st, { createFolders: false });
+        }
+      }
+    }
+
     // Bangun ulang ZIP TANPA entri folder (word/, word/media/, ...). Word menolak membuka .docx
     // yang berisi entri folder ("Word experienced an error trying to open the file").
     const outZip = new JSZip();

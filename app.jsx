@@ -1614,6 +1614,28 @@ function App() {
     }
   };
 
+  // Unduh cover saja (PNG) tanpa menyusun seluruh dokumen LHV
+  const handleDownloadCover = async () => {
+    if (!String(namaPerusahaan || '').trim()) {
+      setStatus('Isi Nama Perusahaan terlebih dahulu sebelum membuat cover.');
+      return;
+    }
+    setCoverPreviewLoading(true);
+    try {
+      const blob = await CoverGenerator.generateCoverImage(buildCoverOptions());
+      setCoverPreviewUrl(URL.createObjectURL(blob));
+      const bersih = (t) => String(t || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
+      const nama = ['Cover LHV', bersih(idBerkas), bersih(namaPerusahaan)].filter(Boolean).join(' - ') + '.png';
+      LHVLogic.downloadBlob(blob, nama);
+      setStatus('Cover berhasil dibuat dan diunduh: ' + nama);
+    } catch (e) {
+      console.error(e);
+      setStatus('Gagal membuat cover: ' + (e && e.message ? e.message : e));
+    } finally {
+      setCoverPreviewLoading(false);
+    }
+  };
+
   // Lampiran R&D bersifat opsional (tergantung klaim pengembangan dari perusahaan), jadi tidak ada peringatan wajib.
   const peringatanLampiran = () => [];
 
@@ -1968,7 +1990,12 @@ function App() {
 
                   <button type="button" onClick={handlePreviewCover} disabled={coverPreviewLoading}
                     style={{ marginTop: '14px', padding: '10px 18px', backgroundColor: '#0d47a1', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
-                    {coverPreviewLoading ? 'Membuat pratinjau...' : '🔍 Lihat Pratinjau Cover'}
+                    {coverPreviewLoading ? 'Membuat cover...' : '🔍 Lihat Pratinjau Cover'}
+                  </button>
+                  <button type="button" onClick={handleDownloadCover} disabled={coverPreviewLoading}
+                    title="Buat dan unduh cover saja (PNG), tanpa menyusun seluruh dokumen LHV"
+                    style={{ marginTop: '14px', marginLeft: '8px', padding: '10px 18px', backgroundColor: '#1b5e20', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+                    ⬇ Generate Cover Saja (PNG)
                   </button>
 
                   {coverPreviewUrl && (
